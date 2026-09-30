@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Avia Booking API - Swagger UI</title>
+  <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+  <style>
+    html {
+      box-sizing: border-box;
+      overflow: -moz-scrollbars-vertical;
+      overflow-y: scroll;
+    }
+    *, *:before, *:after {
+      box-sizing: inherit;
+    }
+    body {
+      margin: 0;
+      background: #fafafa;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .custom-header {
+      background: #1976d2;
+      color: white;
+      padding: 14px 24px;
+      font-size: 18px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .custom-header span {
+      font-size: 14px;
+      font-weight: 400;
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+  <div class="custom-header">
+    <div>✈️ Сервис продажи авиабилетов (Avia Booking API) — Лабораторная работа №2</div>
+    <span>OpenAPI 3.0.3</span>
+  </div>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js"></script>
+  <script>
+    window.onload = function() {
+      const spec = {
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Сервис продажи авиабилетов API (Avia Booking API)",
+    "description": "Спецификация REST API для сервиса поиска, бронирования и покупки авиабилетов.\nЛабораторная работа №2 по дисциплине \"Разработка серверных приложений\".\n",
+    "version": "1.0.0",
+    "contact": {
+      "name": "Команда разработки Avia Booking",
+      "email": "support@aviabooking.example.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080/api/v1",
+      "description": "Локальный сервер разработки"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Authentication",
+      "description": "Аутентификация и регистрация пользователей"
+    },
+    {
+      "name": "Flights",
+      "description": "Управление расписанием и поиск авиарейсов"
+    },
+    {
+      "name": "Bookings",
+      "description": "Бронирование билетов и управление заказами"
+    }
+  ],
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "summary": "Регистрация нового пользователя",
+        "description": "Создает новую учетную запись пассажира в системе.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Пользователь успешно зарегистрирован",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/409Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "Вход в систему и получение токена",
+        "description": "Проверяет учетные данные и возвращает JWT-токен для доступа к защищенным эндпоинтам.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешная аутентификация",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      }
+    },
+    "/flights": {
+      "get": {
+        "summary": "Поиск и получение списка доступных авиарейсов",
+        "description": "Возвращает список рейсов, удовлетворяющих заданным критериям фильтрации (город вылета, прилета, дата, диапазон цен).",
+        "tags": [
+          "Flights"
+        ],
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "IATA-код аэропорта вылета (например, SVO)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 3,
+              "example": "SVO"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "query",
+            "description": "IATA-код аэропорта прилета (например, LED)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 3,
+              "example": "LED"
+            }
+          },
+          {
+            "name": "departure_date",
+            "in": "query",
+            "description": "Дата вылета (ГГГГ-ММ-ДД)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "example": "2026-10-15"
+            }
+          },
+          {
+            "name": "min_price",
+            "in": "query",
+            "description": "Минимальная цена билета",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "example": 2000.0
+            }
+          },
+          {
+            "name": "max_price",
+            "in": "query",
+            "description": "Максимальная цена билета",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "example": 10000.0
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Номер страницы для пагинации (начиная с 1)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Количество элементов на страницу",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Список авиарейсов успешно получен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FlightResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      },
+      "post": {
+        "summary": "Создание нового авиарейса",
+        "description": "Добавляет рейс в расписание. Доступно только администраторам.",
+        "tags": [
+          "Flights"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlightCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Рейс успешно создан",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/409Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      }
+    },
+    "/flights/{id}": {
+      "get": {
+        "summary": "Получение подробной информации о рейсе",
+        "description": "Возвращает данные рейса по его идентификатору.",
+        "tags": [
+          "Flights"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Уникальный ID авиарейса",
+            "schema": {
+              "type": "integer",
+              "example": 101
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Информация о рейсе успешно получена",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/404NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      },
+      "put": {
+        "summary": "Полное обновление данных рейса",
+        "description": "Заменяет все поля существующего рейса. Доступно только администраторам.",
+        "tags": [
+          "Flights"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Уникальный ID рейса для обновления",
+            "schema": {
+              "type": "integer",
+              "example": 101
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlightCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Рейс успешно обновлен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Удаление рейса из расписания",
+        "description": "Удаляет рейс по его идентификатору. Доступно только администраторам.",
+        "tags": [
+          "Flights"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Уникальный ID рейса для удаления",
+            "schema": {
+              "type": "integer",
+              "example": 101
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Рейс успешно удален"
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      }
+    },
+    "/bookings": {
+      "get": {
+        "summary": "Получение списка бронирований текущего пользователя",
+        "description": "Возвращает историю и активные бронирования авторизованного пользователя.",
+        "tags": [
+          "Bookings"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Фильтрация по статусу бронирования",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_PAYMENT",
+                "CONFIRMED",
+                "CANCELLED"
+              ],
+              "example": "CONFIRMED"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Список бронирований успешно получен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookingResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      },
+      "post": {
+        "summary": "Создание бронирования билетов на авиарейс",
+        "description": "Создает бронирование для указанного рейса и пассажиров. Уменьшает количество доступных мест.",
+        "tags": [
+          "Bookings"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Бронирование успешно создано",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/404NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}": {
+      "get": {
+        "summary": "Получение детальной информации о бронировании",
+        "description": "Возвращает подробную информацию о бронировании по его идентификатору. Доступно владельцу бронирования или администратору.",
+        "tags": [
+          "Bookings"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Уникальный ID бронирования",
+            "schema": {
+              "type": "integer",
+              "example": 501
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Данные бронирования успешно получены",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Отмена бронирования билета",
+        "description": "Отменяет существующее бронирование и освобождает места на рейсе. Доступно владельцу бронирования или администратору.",
+        "tags": [
+          "Bookings"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Уникальный ID бронирования для отмены",
+            "schema": {
+              "type": "integer",
+              "example": 501
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Бронирование успешно отменено"
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/500InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Авторизационный токен в формате \"Bearer <JWT_TOKEN>\""
+      }
+    },
+    "responses": {
+      "400BadRequest": {
+        "description": "Ошибка валидации входных данных от клиента",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "timestamp": "2026-09-30T12:00:00Z",
+              "status": 400,
+              "error": "Bad Request",
+              "message": "Ошибка валидации данных запроса",
+              "path": "/api/v1/flights",
+              "details": [
+                "Поле departure_time должно быть датой в будущем",
+                "Код аэропорта origin должен содержать ровно 3 символа"
+              ]
+            }
+          }
+        }
+      },
+      "401Unauthorized": {
+        "description": "Клиент не аутентифицирован (отсутствует или невалиден токен)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "timestamp": "2026-09-30T12:00:00Z",
+              "status": 401,
+              "error": "Unauthorized",
+              "message": "Полная аутентификация требуется для доступа к данному ресурсу",
+              "path": "/api/v1/bookings"
+            }
+          }
+        }
+      },
+      "403Forbidden": {
+        "description": "Доступ запрещен (недостаточно прав/ролей)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "timestamp": "2026-09-30T12:00:00Z",
+              "status": 403,
+              "error": "Forbidden",
+              "message": "Действие разрешено только администраторам системы",
+              "path": "/api/v1/flights"
+            }
+          }
+        }
+      },
+      "404NotFound": {
+        "description": "Запрашиваемый ресурс не найден",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "timestamp": "2026-09-30T12:00:00Z",
+              "status": 404,
+              "error": "Not Found",
+              "message": "Ресурс с указанным идентификатором не найден",
+              "path": "/api/v1/flights/999"
+            }
+          }
+        }
+      },
+      "409Conflict": {
+        "description": "Конфликт состояния ресурса",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "timestamp": "2026-09-30T12:00:00Z",
+              "status": 409,
+              "error": "Conflict",
+              "message": "На выбранном рейсе отсутствуют свободные места или пользователь с таким email уже существует",
+              "path": "/api/v1/bookings"
+            }
+          }
+        }
+      },
+      "500InternalError": {
+        "description": "Непредвиденная внутренняя ошибка сервера",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "timestamp": "2026-09-30T12:00:00Z",
+              "status": 500,
+              "error": "Internal Server Error",
+              "message": "Произошла внутренняя ошибка сервера. Пожалуйста, повторите попытку позже",
+              "path": "/api/v1/flights"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "RegisterRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "first_name",
+          "last_name",
+          "phone"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "ivanov@example.com",
+            "description": "Электронная почта пользователя (уникальная)"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8,
+            "example": "SecurePass123!",
+            "description": "Пароль (не менее 8 символов)"
+          },
+          "first_name": {
+            "type": "string",
+            "example": "Иван",
+            "description": "Имя пользователя"
+          },
+          "last_name": {
+            "type": "string",
+            "example": "Иванов",
+            "description": "Фамилия пользователя"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+79991234567",
+            "description": "Номер телефона в международном формате"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "ivanov@example.com",
+            "description": "Электронная почта"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "example": "SecurePass123!",
+            "description": "Пароль"
+          }
+        }
+      },
+      "AuthResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "user"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+            "description": "JWT-токен доступа"
+          },
+          "token_type": {
+            "type": "string",
+            "example": "Bearer",
+            "description": "Тип токена"
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 3600,
+            "description": "Время жизни токена в секундах"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserResponse"
+          }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "first_name",
+          "last_name",
+          "phone",
+          "role",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1,
+            "description": "Уникальный идентификатор пользователя"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "ivanov@example.com"
+          },
+          "first_name": {
+            "type": "string",
+            "example": "Иван"
+          },
+          "last_name": {
+            "type": "string",
+            "example": "Иванов"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+79991234567"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "ADMIN"
+            ],
+            "example": "USER",
+            "description": "Роль пользователя в системе"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-09-30T10:00:00Z"
+          }
+        }
+      },
+      "FlightCreateRequest": {
+        "type": "object",
+        "required": [
+          "flight_number",
+          "airline",
+          "origin_airport",
+          "destination_airport",
+          "departure_time",
+          "arrival_time",
+          "total_seats",
+          "price"
+        ],
+        "properties": {
+          "flight_number": {
+            "type": "string",
+            "example": "SU-1420",
+            "description": "Номер авиарейса"
+          },
+          "airline": {
+            "type": "string",
+            "example": "Аэрофлот",
+            "description": "Название авиакомпании"
+          },
+          "origin_airport": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3,
+            "example": "SVO",
+            "description": "Трехбуквенный IATA-код аэропорта вылета"
+          },
+          "destination_airport": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3,
+            "example": "LED",
+            "description": "Трехбуквенный IATA-код аэропорта прилета"
+          },
+          "departure_time": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T08:30:00Z",
+            "description": "Дата и время вылета по UTC"
+          },
+          "arrival_time": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:00:00Z",
+            "description": "Дата и время прилета по UTC"
+          },
+          "total_seats": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 180,
+            "description": "Общее количество мест на рейсе"
+          },
+          "price": {
+            "type": "number",
+            "format": "float",
+            "minimum": 0,
+            "example": 4500.0,
+            "description": "Базовая стоимость одного билета в рублях"
+          }
+        }
+      },
+      "FlightResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "flight_number",
+          "airline",
+          "origin_airport",
+          "destination_airport",
+          "departure_time",
+          "arrival_time",
+          "total_seats",
+          "available_seats",
+          "price",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 101,
+            "description": "Уникальный ID рейса"
+          },
+          "flight_number": {
+            "type": "string",
+            "example": "SU-1420"
+          },
+          "airline": {
+            "type": "string",
+            "example": "Аэрофлот"
+          },
+          "origin_airport": {
+            "type": "string",
+            "example": "SVO"
+          },
+          "destination_airport": {
+            "type": "string",
+            "example": "LED"
+          },
+          "departure_time": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T08:30:00Z"
+          },
+          "arrival_time": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:00:00Z"
+          },
+          "total_seats": {
+            "type": "integer",
+            "example": 180
+          },
+          "available_seats": {
+            "type": "integer",
+            "example": 42,
+            "description": "Количество оставшихся свободных мест"
+          },
+          "price": {
+            "type": "number",
+            "format": "float",
+            "example": 4500.0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "DELAYED",
+              "CANCELLED",
+              "COMPLETED"
+            ],
+            "example": "SCHEDULED",
+            "description": "Текущий статус рейса"
+          }
+        }
+      },
+      "PassengerItem": {
+        "type": "object",
+        "required": [
+          "first_name",
+          "last_name",
+          "passport_number",
+          "seat_number"
+        ],
+        "properties": {
+          "first_name": {
+            "type": "string",
+            "example": "Иван",
+            "description": "Имя пассажира"
+          },
+          "last_name": {
+            "type": "string",
+            "example": "Иванов",
+            "description": "Фамилия пассажира"
+          },
+          "passport_number": {
+            "type": "string",
+            "example": "4512 897654",
+            "description": "Серия и номер паспорта"
+          },
+          "seat_number": {
+            "type": "string",
+            "example": "12A",
+            "description": "Выбранное место в салоне"
+          }
+        }
+      },
+      "BookingCreateRequest": {
+        "type": "object",
+        "required": [
+          "flight_id",
+          "passengers"
+        ],
+        "properties": {
+          "flight_id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 101,
+            "description": "Идентификатор бронируемого рейса"
+          },
+          "passengers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PassengerItem"
+            },
+            "description": "Список пассажиров в данном бронировании"
+          }
+        }
+      },
+      "BookingResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "flight",
+          "passengers",
+          "total_price",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 501,
+            "description": "Уникальный ID бронирования"
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1,
+            "description": "ID пользователя, оформившего бронирование"
+          },
+          "flight": {
+            "$ref": "#/components/schemas/FlightResponse"
+          },
+          "passengers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PassengerItem"
+            }
+          },
+          "total_price": {
+            "type": "number",
+            "format": "float",
+            "example": 9000.0,
+            "description": "Общая стоимость всех билетов в бронировании"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "CANCELLED"
+            ],
+            "example": "CONFIRMED",
+            "description": "Статус бронирования"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-09-30T12:00:00Z"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "timestamp",
+          "status",
+          "error",
+          "message",
+          "path"
+        ],
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-09-30T12:00:00Z",
+            "description": "Точное время возникновения ошибки по UTC"
+          },
+          "status": {
+            "type": "integer",
+            "example": 400,
+            "description": "Числовой HTTP-код статуса ошибки"
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request",
+            "description": "Краткое наименование HTTP-ошибки"
+          },
+          "message": {
+            "type": "string",
+            "example": "Некорректные параметры запроса",
+            "description": "Человекочитаемое описание причины ошибки"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/v1/bookings",
+            "description": "URI эндпоинта, вызвавшего ошибку"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Поле flight_id обязательно"
+            ],
+            "description": "Дополнительный детальный список ошибок валидации (опционально)"
+          }
+        }
+      }
+    }
+  }
+};
+      window.ui = SwaggerUIBundle({
+        spec: spec,
+        dom_id: '#swagger-ui',
+        deepLinking: true,
+        presets: [
+          SwaggerUIBundle.presets.apis,
+          SwaggerUIStandalonePreset
+        ],
+        plugins: [
+          SwaggerUIBundle.plugins.DownloadUrl
+        ],
+        layout: 'StandaloneLayout'
+      });
+    };
+  </script>
+</body>
+</html>
