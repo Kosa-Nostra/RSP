@@ -1,0 +1,231 @@
+openapi: 3.0.3
+info:
+  title: Strength Training Planner API
+  description: REST API программного модуля персонального планирования силовой нагрузки (платформа для спортсменов в стиле Boostcamp).
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Локальный сервер разработки
+
+paths:
+  /api/v1/health:
+    get:
+      tags:
+        - System
+      summary: Проверка работоспособности сервиса (Health Check)
+      description: Возвращает статус готовности сервиса, аптайм, окружение и статус зависимостей.
+      operationId: getHealth
+      responses:
+        '200':
+          description: Сервис работает нормально
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: "pass"
+                app_name: "Strength Training Planner API"
+                version: "1.0.0"
+                environment: "development"
+                uptime: "42s"
+                timestamp: "2026-10-06T14:00:00.000Z"
+                checks:
+                  database:
+                    status: "up"
+                    latencyMs: 2.5
+                    database: "strength_planner_db"
+        '500':
+          description: Внутренняя ошибка сервиса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/programs:
+    get:
+      tags:
+        - Programs
+      summary: Получить список доступных тренировочных программ
+      description: Возвращает список силовых курсов (GZCLP, 5/3/1, Блочная периодизация и др.)
+      responses:
+        '200':
+          description: Список программ
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrainingProgram'
+    post:
+      tags:
+        - Programs
+      summary: Создать новую тренировочную программу
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProgramInput'
+      responses:
+        '201':
+          description: Программа успешно создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingProgram'
+
+  /api/v1/workouts/{id}/sets:
+    post:
+      tags:
+        - Workouts
+      summary: Записать выполненный подход (сет) в тренировке
+      description: Фиксирует рабочий вес, количество повторений и оценку усилия RPE
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Идентификатор тренировочной сессии
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogSetInput'
+      responses:
+        '201':
+          description: Подход сохранен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutSet'
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - app_name
+        - version
+        - environment
+        - uptime
+        - timestamp
+      properties:
+        status:
+          type: string
+          example: "pass"
+        app_name:
+          type: string
+          example: "Strength Training Planner API"
+        version:
+          type: string
+          example: "1.0.0"
+        environment:
+          type: string
+          example: "development"
+        uptime:
+          type: string
+          example: "42s"
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          properties:
+            database:
+              type: object
+              properties:
+                status:
+                  type: string
+                  example: "up"
+                latencyMs:
+                  type: number
+                  example: 2.1
+                database:
+                  type: string
+                  example: "strength_planner_db"
+
+    TrainingProgram:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "prog-101"
+        title:
+          type: string
+          example: "GZCLP 4-Day Strength Linear Progression"
+        duration_weeks:
+          type: integer
+          example: 12
+        days_per_week:
+          type: integer
+          example: 4
+        progression_type:
+          type: string
+          example: "linear"
+
+    CreateProgramInput:
+      type: object
+      required:
+        - title
+        - duration_weeks
+        - days_per_week
+      properties:
+        title:
+          type: string
+        duration_weeks:
+          type: integer
+        days_per_week:
+          type: integer
+        progression_type:
+          type: string
+
+    LogSetInput:
+      type: object
+      required:
+        - exercise_id
+        - set_num
+        - actual_weight
+        - actual_reps
+      properties:
+        exercise_id:
+          type: string
+        set_num:
+          type: integer
+        actual_weight:
+          type: number
+        actual_reps:
+          type: integer
+        rpe_rating:
+          type: number
+          example: 8.5
+
+    WorkoutSet:
+      type: object
+      properties:
+        id:
+          type: string
+        session_id:
+          type: string
+        exercise_id:
+          type: string
+        set_num:
+          type: integer
+        actual_weight:
+          type: number
+        actual_reps:
+          type: integer
+        rpe_rating:
+          type: number
+
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "fail"
+        error:
+          type: string
+          example: "Internal server error"
