@@ -1,4 +1,4 @@
-# Strength Training Planner API (Аналог Boostcamp)
+# Strength Training Planner API 
 
 > **Дисциплина:** Разработка серверных приложений  
 > **Лабораторная работа №3:** Создание базового каркаса приложения, архитектура Clean / Layered Architecture и настройка окружения.  
@@ -122,4 +122,40 @@ curl -i http://localhost:8080/api/v1/health
 Для проверки строгой статической типизации без запуска:
 ```bash
 npx tsc --noEmit
+```
+
+---
+
+## 🐳 Контейнеризация с Docker (Лабораторная работа №4)
+
+Приложение упаковано в легковесный и безопасный Docker-контейнер с использованием **многоэтапной сборки (Multi-stage build)** на базе `node:20-alpine`.
+
+### 1. Сборка Docker-образа
+```bash
+docker build -t my-backend-app:latest .
+```
+
+### 2. Запуск контейнера в фоновом режиме с пробросом порта и переменными окружения
+```bash
+docker run --name backend-container -d -p 8080:8080 -e HTTP_PORT=8080 my-backend-app:latest
+```
+
+### 3. Проверка статуса и логов
+```bash
+# Проверить запущенные контейнеры
+docker ps
+
+# Посмотреть логи работы сервиса
+docker logs backend-container
+```
+
+### 4. Проверка эндпоинта /health внутри контейнера
+```bash
+curl -i http://localhost:8080/api/v1/health
+```
+
+### 5. Остановка и удаление контейнера
+```bash
+docker stop backend-container
+docker rm backend-container
 ```

@@ -1,0 +1,31 @@
+# Системы контроля версий и окружение
+.git
+.gitignore
+.env
+.env.local
+.env.*.local
+
+# Зависимости и скомпилированные артефакты хоста
+node_modules/
+dist/
+build/
+bin/
+
+# Кэш интерпретаторов и виртуальные окружения
+__pycache__/
+.venv/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Настройки IDE и редакторов
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Документация и вспомогательные файлы (не требуются в рантайме контейнера)
+README.md
+ARCHITECTURE.md
+openapi.yaml
