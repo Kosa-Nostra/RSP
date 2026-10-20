@@ -8,26 +8,30 @@
     "dev": "tsx watch cmd/app/index.ts",
     "start": "tsx cmd/app/index.ts",
     "build": "tsc",
-    "start:prod": "node dist/cmd/app/index.js"
+    "start:prod": "node dist/cmd/app/index.js",
+    "migrate:up": "docker compose run --rm migrate",
+    "migrate:down": "docker compose run --rm migrate -path=/migrations -database \"postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable\" down 1",
+    "db:shell": "docker compose exec db psql -U ${DB_USER} -d ${DB_NAME}"
   },
   "keywords": [
     "strength-training",
     "workout-planner",
     "clean-architecture",
-    "rest-api",
-    "boostcamp"
+    "rest-api"
   ],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "pg": "^8.13.3"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.11",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

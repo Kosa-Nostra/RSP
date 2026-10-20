@@ -2,9 +2,13 @@ import { Request, Response } from 'express';
 import { IHealthService } from '../service/health.service.js';
 
 /**
- * Controller / Transport Layer (HTTP Handlers):
- * Принимает HTTP-запрос, вызывает метод бизнес-логики и формирует HTTP-ответ.
- * Не содержит бизнес-логики и не обращается к БД.
+ * Controller / Transport Layer
+ * GET /api/v1/health
+ *
+ * Возвращает:
+ *  HTTP 200 — сервис и все зависимости в порядке (status: "pass")
+ *  HTTP 503 — БД недоступна (status: "fail") — Kubernetes/балансировщик
+ *             перестанет направлять трафик на этот инстанс
  */
 export class HealthController {
   private readonly healthService: IHealthService;
@@ -13,16 +17,14 @@ export class HealthController {
     this.healthService = healthService;
   }
 
-  /**
-   * GET /api/v1/health или GET /health
-   * Возвращает статус 200 OK и JSON с информацией о сервисе
-   */
   getHealth = async (_req: Request, res: Response): Promise<void> => {
     try {
       const healthData = await this.healthService.getHealth();
 
-      // Форматируем ответ строго в соответствии со спецификацией ЛР3
-      res.status(200).json({
+      // HTTP-статус зависит от состояния зависимостей (ЛР5 требование)
+      const httpStatus = healthData.status === 'pass' ? 200 : 503;
+
+      res.status(httpStatus).json({
         status: healthData.status,
         app_name: healthData.appName,
         version: healthData.version,
@@ -32,7 +34,6 @@ export class HealthController {
         checks: healthData.checks,
       });
     } catch (error) {
-      // Баг-фри обработка непредвиденных ошибок
       res.status(500).json({
         status: 'fail',
         error: error instanceof Error ? error.message : 'Internal server error',

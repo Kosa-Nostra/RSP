@@ -1,0 +1,77 @@
+services:
+  # -----------------------------------------------------------------------
+  # 1. Сервис базы данных PostgreSQL 16
+  # -----------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "${DB_HOST_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # healthcheck — ждем, пока PostgreSQL действительно готов принимать соединения.
+    # $$ экранирует переменную: она раскрывается ВНУТРИ контейнера, а не Docker Compose.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # -----------------------------------------------------------------------
+  # 2. Сервис применения SQL-миграций (одноразовый контейнер golang-migrate)
+  # -----------------------------------------------------------------------
+  migrate:
+    image: migrate/migrate:v4.18.1
+    volumes:
+      - ./migrations:/migrations:ro
+    # Команда применяет все новые миграции из каталога /migrations
+    command:
+      - "-path=/migrations"
+      - "-database=postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable"
+      - "up"
+    depends_on:
+      db:
+        # Запускается только ПОСЛЕ того, как db перешла в состояние healthy
+        condition: service_healthy
+    restart: "no"
+
+  # -----------------------------------------------------------------------
+  # 3. Сервис приложения Node.js / TypeScript
+  # -----------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    environment:
+      APP_NAME: "Strength Training Planner API"
+      APP_ENV: production
+      APP_VERSION: "1.0.0"
+      HTTP_PORT: 8080
+      # DB_HOST=db — это имя сервиса в сети Compose, не localhost!
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      DB_MAX_CONNS: 10
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        # Приложение стартует только после УСПЕШНОГО завершения миграций
+        condition: service_completed_successfully
+
+# Именованный том — данные PostgreSQL сохраняются между перезапусками контейнера.
+# docker compose down НЕ удаляет том.
+# docker compose down -v УДАЛЯЕТ том (и все данные) — только для разработки!
+volumes:
+  pgdata:

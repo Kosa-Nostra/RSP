@@ -1,9 +1,10 @@
+import type { Pool } from 'pg';
+
 /**
  * Data Access Layer (Repository):
- * Отвечает за проверку состояния хранилищ данных (СУБД PostgreSQL, кэш Redis и т.д.).
- * Предоставляет слою бизнес-логики абстрактный интерфейс.
+ * Проверка реального соединения с PostgreSQL.
+ * Используется health-check эндпоинтом.
  */
-
 export interface DatabaseHealth {
   status: 'up' | 'down';
   latencyMs: number;
@@ -14,27 +15,50 @@ export interface IHealthRepository {
   checkDatabaseHealth(): Promise<DatabaseHealth>;
 }
 
-export class HealthRepository implements IHealthRepository {
-  private readonly dbName: string;
+/**
+ * Реализация без реальной БД (для запуска без Docker)
+ */
+export class HealthRepositoryMock implements IHealthRepository {
+  constructor(private readonly dbName: string = 'strength_planner_db') {}
 
-  constructor(dbName: string = 'strength_planner_db') {
-    this.dbName = dbName;
-  }
-
-  /**
-   * Имитация проверки подключения к базе данных
-   * (в дальнейших лабораторных работах здесь будет реальный ping к PostgreSQL / пулу соединений)
-   */
   async checkDatabaseHealth(): Promise<DatabaseHealth> {
     const start = performance.now();
-    // Имитируем небольшую задержку проверки соединения (например, 1-2 мс)
     await new Promise((resolve) => setTimeout(resolve, 2));
-    const latencyMs = Math.round((performance.now() - start) * 100) / 100;
-
     return {
       status: 'up',
-      latencyMs,
+      latencyMs: Math.round((performance.now() - start) * 100) / 100,
       database: this.dbName,
     };
+  }
+}
+
+/**
+ * Реализация с реальным PostgreSQL — выполняет SELECT 1
+ * для проверки готовности пула соединений.
+ */
+export class HealthRepositoryPostgres implements IHealthRepository {
+  constructor(
+    private readonly pool: Pool,
+    private readonly dbName: string,
+  ) {}
+
+  async checkDatabaseHealth(): Promise<DatabaseHealth> {
+    const start = performance.now();
+    try {
+      const client = await this.pool.connect();
+      await client.query('SELECT 1');
+      client.release();
+      return {
+        status: 'up',
+        latencyMs: Math.round((performance.now() - start) * 100) / 100,
+        database: this.dbName,
+      };
+    } catch {
+      return {
+        status: 'down',
+        latencyMs: Math.round((performance.now() - start) * 100) / 100,
+        database: this.dbName,
+      };
+    }
   }
 }

@@ -1,10 +1,6 @@
 import { AppConfig } from '../config/config.js';
 import { IHealthRepository } from '../repository/health.repository.js';
 
-/**
- * Модель данных статуса здоровья приложения (Domain / Service Layer)
- * Не привязана к HTTP-протоколу и может использоваться в gRPC, CLI, WebSocket и т.д.
- */
 export interface SystemHealthInfo {
   status: 'pass' | 'fail';
   appName: string;
@@ -36,14 +32,9 @@ export class HealthService implements IHealthService {
     this.startTime = Date.now();
   }
 
-  /**
-   * Сценарий проверки работоспособности сервиса (Use Case)
-   * Рассчитывает время непрерывной работы (uptime), опрашивает зависимости и агрегирует статус
-   */
   async getHealth(): Promise<SystemHealthInfo> {
     const uptimeSeconds = Math.round((Date.now() - this.startTime) / 1000);
     const dbHealth = await this.healthRepo.checkDatabaseHealth();
-
     const isSystemHealthy = dbHealth.status === 'up';
 
     return {
@@ -53,9 +44,7 @@ export class HealthService implements IHealthService {
       environment: this.config.appEnv,
       uptime: uptimeSeconds,
       timestamp: new Date().toISOString(),
-      checks: {
-        database: dbHealth,
-      },
+      checks: { database: dbHealth },
     };
   }
 }
