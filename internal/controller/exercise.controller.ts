@@ -1,26 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
 import type { IExerciseService } from '../service/exercise.service.js';
 import type { Exercise } from '../domain/exercise.js';
-import type {
-  CreateExerciseDTO,
-  UpdateExerciseDTO,
-  ExerciseResponseDTO,
-} from '../dto/exercise.dto.js';
+import type { ExerciseResponseDTO } from '../dto/exercise.dto.js';
 
 /**
- * ExerciseController — Transport / HTTP Layer для упражнений (ЛР7, T1).
+ * ExerciseController — Transport / HTTP Layer (ЛР7 + ЛР8).
  *
- * Ответственность контроллера:
- *  1. Разобрать запрос в DTO.
- *  2. Вызвать сервис.
- *  3. Сформировать JSON-ответ с правильным кодом состояния.
+ * ЛР8: Контроллер НЕ парсит и НЕ валидирует данные вручную.
+ * Валидация выполнена middleware validate() до вызова контроллера.
+ * req.body, req.query, req.params уже содержат провалидированные данные.
+ * Контроллер только вызывает сервис и формирует ответ.
  *
- * Контроллер НЕ содержит:
- *  - SQL-запросов (это дело репозитория)
- *  - Бизнес-правил (это дело сервиса)
- *
- * Ошибки предметной области (ErrNotFound, ErrConflict и т.д.)
- * перехватываются centralErrorHandler в index.ts (ЛР7, T6).
+ * Ошибки не обрабатываются вручную — передаются в centralErrorHandler через next(err).
  */
 export class ExerciseController {
   constructor(private readonly service: IExerciseService) {}
@@ -28,14 +19,16 @@ export class ExerciseController {
   // POST /api/v1/exercises
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const dto = req.body as CreateExerciseDTO;
-      const input = fromCreateDTO(dto);
+      // req.body уже провалидирован CreateExerciseSchema
+      const input = {
+        name: req.body.name,
+        muscleGroup: req.body.muscle_group,
+        movementPattern: req.body.movement_pattern,
+        equipment: req.body.equipment,
+      };
       const exercise = await this.service.create(input);
-      const responseDTO = toResponseDTO(exercise);
-
-      // Т6: при создании возвращается заголовок Location
       res.setHeader('Location', `/api/v1/exercises/${exercise.id}`);
-      res.status(201).json(responseDTO);
+      res.status(201).json(toResponseDTO(exercise));
     } catch (err) {
       next(err);
     }
@@ -44,18 +37,20 @@ export class ExerciseController {
   // GET /api/v1/exercises/:id
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const exercise = await this.service.getById(req.params['id'] ?? '');
+      // req.params.id уже провалидирован UuidParamSchema
+      const exercise = await this.service.getById(req.params['id'] as string);
       res.status(200).json(toResponseDTO(exercise));
     } catch (err) {
       next(err);
     }
   };
 
-  // GET /api/v1/exercises?limit=20&offset=0
+  // GET /api/v1/exercises?limit=N&offset=M
   list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const limit = parseInt(String(req.query['limit'] ?? '20'), 10);
-      const offset = parseInt(String(req.query['offset'] ?? '0'), 10);
+      // req.query уже провалидирован и преобразован ListQuerySchema (строки → числа)
+      const limit = req.query['limit'] as unknown as number;
+      const offset = req.query['offset'] as unknown as number;
       const exercises = await this.service.list(limit, offset);
       res.status(200).json(exercises.map(toResponseDTO));
     } catch (err) {
@@ -66,9 +61,13 @@ export class ExerciseController {
   // PUT /api/v1/exercises/:id
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const dto = req.body as UpdateExerciseDTO;
-      const input = fromUpdateDTO(dto);
-      const updated = await this.service.update(req.params['id'] ?? '', input);
+      const input: Partial<{ name: string; muscleGroup: string; movementPattern: Exercise['movementPattern']; equipment: string }> = {};
+      if (req.body.name !== undefined) input.name = req.body.name;
+      if (req.body.muscle_group !== undefined) input.muscleGroup = req.body.muscle_group;
+      if (req.body.movement_pattern !== undefined) input.movementPattern = req.body.movement_pattern;
+      if (req.body.equipment !== undefined) input.equipment = req.body.equipment;
+
+      const updated = await this.service.update(req.params['id'] as string, input);
       res.status(200).json(toResponseDTO(updated));
     } catch (err) {
       next(err);
@@ -78,35 +77,12 @@ export class ExerciseController {
   // DELETE /api/v1/exercises/:id
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      await this.service.delete(req.params['id'] ?? '');
+      await this.service.delete(req.params['id'] as string);
       res.status(204).send();
     } catch (err) {
       next(err);
     }
   };
-}
-
-// ---------------------------------------------------------------------------
-// Маппинг DTO ↔ доменная модель
-// Конфиденциальные поля (если бы были) сюда не попали бы
-// ---------------------------------------------------------------------------
-
-function fromCreateDTO(dto: CreateExerciseDTO) {
-  return {
-    name: dto.name,
-    muscleGroup: dto.muscle_group,
-    movementPattern: dto.movement_pattern,
-    equipment: dto.equipment ?? 'barbell',
-  };
-}
-
-function fromUpdateDTO(dto: UpdateExerciseDTO) {
-  const result: Partial<{ name: string; muscleGroup: string; movementPattern: Exercise['movementPattern']; equipment: string }> = {};
-  if (dto.name !== undefined) result.name = dto.name;
-  if (dto.muscle_group !== undefined) result.muscleGroup = dto.muscle_group;
-  if (dto.movement_pattern !== undefined) result.movementPattern = dto.movement_pattern;
-  if (dto.equipment !== undefined) result.equipment = dto.equipment;
-  return result;
 }
 
 function toResponseDTO(exercise: Exercise): ExerciseResponseDTO {

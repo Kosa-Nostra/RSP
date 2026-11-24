@@ -18,19 +18,18 @@ paths:
       responses:
         '200':
           description: Сервис работает нормально
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
         '500':
-          description: Внутренняя ошибка сервиса
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/InternalError'
 
   # ===========================================================================
-  # Exercises (Упражнения) — первая сущность, полный CRUD (ЛР7, T1)
+  # Exercises (Упражнения) — первая сущность, полный CRUD (ЛР7 + ЛР8)
   # ===========================================================================
   /api/v1/exercises:
     get:
@@ -55,12 +54,19 @@ paths:
       responses:
         '200':
           description: Список упражнений
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/ExerciseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags:
         - Exercises
@@ -85,22 +91,18 @@ paths:
               description: URL созданного ресурса
               schema:
                 type: string
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExerciseResponse'
         '400':
-          description: Неверные входные данные (нарушение бизнес-правила)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '409':
-          description: Упражнение с таким именем уже существует
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /api/v1/exercises/{id}:
     get:
@@ -118,16 +120,19 @@ paths:
       responses:
         '200':
           description: Упражнение найдено
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExerciseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Упражнение не найдено
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
     put:
       tags:
         - Exercises
@@ -149,22 +154,21 @@ paths:
       responses:
         '200':
           description: Упражнение обновлено
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExerciseResponse'
         '400':
-          description: Неверные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Упражнение не найдено
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
     delete:
       tags:
         - Exercises
@@ -180,15 +184,20 @@ paths:
       responses:
         '204':
           description: Упражнение удалено (без тела)
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Упражнение не найдено
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   # ===========================================================================
-  # Programs (Тренировочные программы) — вторая сущность (ЛР7, T2)
+  # Programs (Тренировочные программы) — вторая сущность (ЛР7 + ЛР8)
   # ===========================================================================
   /api/v1/programs:
     get:
@@ -213,12 +222,19 @@ paths:
       responses:
         '200':
           description: Список программ
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/ProgramResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags:
         - Programs
@@ -244,16 +260,18 @@ paths:
               description: URL созданного ресурса
               schema:
                 type: string
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProgramResponse'
         '400':
-          description: Нарушение бизнес-правила (BR-P1 или BR-P2)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /api/v1/programs/{id}:
     get:
@@ -271,16 +289,19 @@ paths:
       responses:
         '200':
           description: Программа найдена
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProgramResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Программа не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
     put:
       tags:
         - Programs
@@ -302,22 +323,21 @@ paths:
       responses:
         '200':
           description: Программа обновлена
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProgramResponse'
         '400':
-          description: Нарушение бизнес-правила
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Программа не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
     delete:
       tags:
         - Programs
@@ -333,18 +353,17 @@ paths:
       responses:
         '204':
           description: Программа удалена (без тела)
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Программа не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: Нельзя удалить опубликованную программу (BR-P4)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /api/v1/programs/{id}/publish:
     post:
@@ -365,24 +384,68 @@ paths:
       responses:
         '200':
           description: Программа успешно опубликована
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProgramResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Программа не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: Программа уже опубликована (BR-P3)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
 components:
+  headers:
+    XRequestID:
+      description: Уникальный идентификатор запроса для трассировки и корреляции с журналом сервера
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Некорректные входные данные (VALIDATION_ERROR, MALFORMED_JSON или INVALID_INPUT)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Ресурс или маршрут не найден (NOT_FOUND)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Конфликт состояния или дубликат ресурса (CONFLICT)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Внутренняя ошибка сервера (INTERNAL_ERROR) без раскрытия технических деталей
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
   schemas:
     # HealthResponse (ЛР5)
     HealthResponse:
@@ -446,6 +509,7 @@ components:
 
     CreateExerciseRequest:
       type: object
+      additionalProperties: false
       required:
         - name
         - muscle_group
@@ -453,27 +517,40 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
+          maxLength: 255
         muscle_group:
           type: string
+          minLength: 1
+          maxLength: 100
         movement_pattern:
           type: string
           enum: [squat, bench, deadlift, ohp, row, pull, accessory]
         equipment:
           type: string
+          minLength: 1
+          maxLength: 100
           default: "barbell"
 
     UpdateExerciseRequest:
       type: object
+      additionalProperties: false
       properties:
         name:
           type: string
+          minLength: 1
+          maxLength: 255
         muscle_group:
           type: string
+          minLength: 1
+          maxLength: 100
         movement_pattern:
           type: string
           enum: [squat, bench, deadlift, ohp, row, pull, accessory]
         equipment:
           type: string
+          minLength: 1
+          maxLength: 100
 
     # Program schemas
     ProgramResponse:
@@ -520,6 +597,7 @@ components:
 
     CreateProgramRequest:
       type: object
+      additionalProperties: false
       required:
         - title
         - duration_weeks
@@ -527,6 +605,8 @@ components:
       properties:
         title:
           type: string
+          minLength: 1
+          maxLength: 255
         author_id:
           type: string
           format: uuid
@@ -549,9 +629,12 @@ components:
 
     UpdateProgramRequest:
       type: object
+      additionalProperties: false
       properties:
         title:
           type: string
+          minLength: 1
+          maxLength: 255
         duration_weeks:
           type: integer
           minimum: 1
@@ -566,15 +649,55 @@ components:
         is_public:
           type: boolean
 
-    ErrorResponse:
+    # Единый формат ошибки API (ЛР8, Таблица 2 и Таблица 3)
+    ErrorDetail:
+      type: object
+      required:
+        - field
+        - issue
+      properties:
+        field:
+          type: string
+          example: "duration_weeks"
+        issue:
+          type: string
+          example: "duration_weeks must be at most 52"
+
+    Error:
       type: object
       required:
         - error
-        - code
       properties:
         error:
-          type: string
-          example: "Program not found"
-        code:
-          type: string
-          example: "NOT_FOUND"
+          type: object
+          required:
+            - code
+            - message
+            - requestId
+            - timestamp
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - MALFORMED_JSON
+                - INVALID_INPUT
+                - NOT_FOUND
+                - CONFLICT
+                - INTERNAL_ERROR
+              example: "VALIDATION_ERROR"
+            message:
+              type: string
+              example: "request validation failed"
+            details:
+              type: array
+              items:
+                $ref: '#/components/schemas/ErrorDetail'
+            requestId:
+              type: string
+              format: uuid
+              example: "946e6624-40bc-4e56-abe0-5ddc60f16423"
+            timestamp:
+              type: string
+              format: date-time
+              example: "2026-11-24T18:00:00.000Z"

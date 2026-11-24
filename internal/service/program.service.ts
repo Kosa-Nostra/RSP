@@ -17,25 +17,24 @@ export interface IProgramService {
 }
 
 /**
- * ProgramService — сервис второй сущности с бизнес-правилами (ЛР7, T2+T3).
+ * ProgramService — сервис второй сущности с бизнес-правилами (ЛР7 + ЛР8).
  *
- * Получает репозиторий через конструктор (DI).
- * Поддерживает внедрение источника текущего времени (Clock) — так можно
- * тестировать временные правила при фиксированном времени (ЛР7, T4).
- *
- * Бизнес-правила (не менее трёх, ≥1 зависит от состояния системы):
- *
+ * Бизнес-правила:
  *  BR-P1 (инвариант): duration_weeks должен быть от 1 до 52.
  *  BR-P2 (инвариант): days_per_week должен быть от 1 до 7.
  *  BR-P3 (состояние системы): Уже опубликованную программу нельзя
- *         опубликовать повторно — статус «конфликт».
- *  BR-P4 (состояние): Нельзя удалить уже опубликованную (публичную)
- *         программу — она может использоваться другими атлетами.
+ *         опубликовать повторно — ErrConflict (409).
+ *  BR-P4 (состояние системы): Нельзя удалить уже опубликованную
+ *         программу — ErrConflict (409).
+ *  BR-P5 (предметное правило): Линейная прогрессия (linear) применима
+ *         только для циклов до 16 недель — для более длительных программ
+ *         необходима блочная/волнообразная/сопряжённая периодизация — ErrInvalidInput (400).
  */
 export class ProgramService implements IProgramService {
   private static readonly VALID_PROGRESSION_TYPES: ReadonlySet<string> = new Set([
     'linear', 'undulating', 'block', 'conjugate',
   ]);
+  private static readonly MAX_LINEAR_WEEKS = 16;
 
   constructor(private readonly repo: IProgramRepository) {}
 
@@ -43,28 +42,36 @@ export class ProgramService implements IProgramService {
     // BR-P1: Длительность от 1 до 52 недель
     if (!input.durationWeeks || input.durationWeeks < 1 || input.durationWeeks > 52) {
       throw new ErrInvalidInput(
-        `duration_weeks must be between 1 and 52, got ${input.durationWeeks}`
+        `duration_weeks must be between 1 and 52, got ${input.durationWeeks}`,
       );
     }
 
     // BR-P2: Дней в неделю от 1 до 7
     if (!input.daysPerWeek || input.daysPerWeek < 1 || input.daysPerWeek > 7) {
       throw new ErrInvalidInput(
-        `days_per_week must be between 1 and 7, got ${input.daysPerWeek}`
+        `days_per_week must be between 1 and 7, got ${input.daysPerWeek}`,
       );
     }
 
-    // Тип прогрессии — если передан, должен быть допустимым
-    if (input.progressionType && !ProgramService.VALID_PROGRESSION_TYPES.has(input.progressionType)) {
+    const progressionType = input.progressionType ?? 'linear';
+    if (!ProgramService.VALID_PROGRESSION_TYPES.has(progressionType)) {
       throw new ErrInvalidInput(
-        `Invalid progression_type "${input.progressionType}". ` +
-        `Allowed: ${[...ProgramService.VALID_PROGRESSION_TYPES].join(', ')}`
+        `Invalid progression_type "${progressionType}". ` +
+        `Allowed: ${[...ProgramService.VALID_PROGRESSION_TYPES].join(', ')}`,
+      );
+    }
+
+    // BR-P5: Линейная прогрессия ограничена 16 неделями
+    if (progressionType === 'linear' && input.durationWeeks > ProgramService.MAX_LINEAR_WEEKS) {
+      throw new ErrInvalidInput(
+        `Linear progression programs cannot exceed ${ProgramService.MAX_LINEAR_WEEKS} weeks; ` +
+        `use block, undulating, or conjugate periodization`,
       );
     }
 
     return this.repo.create({
       ...input,
-      progressionType: input.progressionType ?? 'linear',
+      progressionType,
       isPublic: input.isPublic ?? false,
     });
   }
@@ -85,26 +92,34 @@ export class ProgramService implements IProgramService {
   async update(id: string, input: Partial<CreateProgramInput>): Promise<Program> {
     if (!id) throw new ErrInvalidInput('Program id cannot be empty');
 
-    // Если передаётся duration_weeks — проверяем BR-P1
     if (input.durationWeeks !== undefined) {
       if (input.durationWeeks < 1 || input.durationWeeks > 52) {
         throw new ErrInvalidInput(
-          `duration_weeks must be between 1 and 52, got ${input.durationWeeks}`
+          `duration_weeks must be between 1 and 52, got ${input.durationWeeks}`,
         );
       }
     }
 
-    // Если передаётся days_per_week — проверяем BR-P2
     if (input.daysPerWeek !== undefined) {
       if (input.daysPerWeek < 1 || input.daysPerWeek > 7) {
         throw new ErrInvalidInput(
-          `days_per_week must be between 1 and 7, got ${input.daysPerWeek}`
+          `days_per_week must be between 1 and 7, got ${input.daysPerWeek}`,
         );
       }
     }
 
-    // Проверяем существование
-    await this.repo.getById(id);
+    const current = await this.repo.getById(id);
+    const nextProgression = input.progressionType ?? current.progressionType;
+    const nextDuration = input.durationWeeks ?? current.durationWeeks;
+
+    // BR-P5: Линейная прогрессия ограничена 16 неделями
+    if (nextProgression === 'linear' && nextDuration > ProgramService.MAX_LINEAR_WEEKS) {
+      throw new ErrInvalidInput(
+        `Linear progression programs cannot exceed ${ProgramService.MAX_LINEAR_WEEKS} weeks; ` +
+        `use block, undulating, or conjugate periodization`,
+      );
+    }
+
     return this.repo.update(id, input);
   }
 
@@ -115,7 +130,7 @@ export class ProgramService implements IProgramService {
     const program = await this.repo.getById(id);
     if (program.isPublic) {
       throw new ErrConflict(
-        `Cannot delete a published program (id=${id}). Unpublish it first.`
+        `Cannot delete a published program (id=${id}). Unpublish it first.`,
       );
     }
 
@@ -131,7 +146,6 @@ export class ProgramService implements IProgramService {
   async publish(id: string): Promise<Program> {
     if (!id) throw new ErrInvalidInput('Program id cannot be empty');
 
-    // Получаем текущее состояние
     const program = await this.repo.getById(id);
 
     // BR-P3: Уже опубликована → конфликт

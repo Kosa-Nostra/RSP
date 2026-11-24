@@ -160,6 +160,25 @@ describe('ProgramService — модульные тесты с заглушкам
 
     expect(repo.delete).not.toHaveBeenCalled();
   });
+
+  // --- Сц-7: BR-P5 — линейная прогрессия > 16 недель ---
+  it('Сц-7: linear программа длиннее 16 недель → выбрасывает ErrInvalidInput', async () => {
+    const repo = makeMockRepo();
+    const service = new ProgramService(repo);
+
+    await expect(
+      service.create({
+        title: 'Too Long Linear',
+        authorId: null,
+        durationWeeks: 24,  // допустимо по схеме (1..52), но нарушает BR-P5 для linear
+        daysPerWeek: 4,
+        progressionType: 'linear',
+        isPublic: false,
+      })
+    ).rejects.toBeInstanceOf(ErrInvalidInput);
+
+    expect(repo.create).not.toHaveBeenCalled();
+  });
 });
 
 // ---------------------------------------------------------------------------

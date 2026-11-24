@@ -1,4 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
+import { ZodError } from 'zod';
+import { v4 as uuidv4 } from 'uuid';
 import {
   ErrNotFound,
   ErrAlreadyExists,
@@ -6,62 +8,156 @@ import {
   ErrInvalidInput,
   AppError,
 } from '../domain/errors.js';
+import type { ErrorDetailDTO, ErrorResponseDTO } from '../dto/common.dto.js';
+import { ValidationRequestError, type ValidationTarget } from './validate.middleware.js';
+
+function makeErrorResponse(
+  code: string,
+  message: string,
+  requestId: string,
+  details?: ErrorDetailDTO[],
+): ErrorResponseDTO {
+  const error: ErrorResponseDTO['error'] = {
+    code,
+    message,
+    requestId,
+    timestamp: new Date().toISOString(),
+  };
+  if (details && details.length > 0) {
+    error.details = details;
+  }
+  return { error };
+}
+
+function formatZodIssues(zodError: ZodError, target: ValidationTarget): ErrorDetailDTO[] {
+  const details: ErrorDetailDTO[] = [];
+
+  for (const issue of zodError.issues) {
+    if (issue.code === 'unrecognized_keys' && 'keys' in issue && Array.isArray(issue.keys)) {
+      const prefix = issue.path.map(String);
+      for (const key of issue.keys) {
+        details.push({
+          field: [...prefix, key].join('.'),
+          issue: 'unknown field is not allowed',
+        });
+      }
+      continue;
+    }
+
+    const field = issue.path.length > 0 ? issue.path.map(String).join('.') : target;
+    details.push({ field, issue: issue.message });
+  }
+
+  return details;
+}
+
+function isMalformedBodyZodError(zodError: ZodError, target: ValidationTarget): boolean {
+  if (target !== 'body' || zodError.issues.length === 0) {
+    return false;
+  }
+
+  return zodError.issues.every(
+    (issue) =>
+      issue.code === 'unrecognized_keys' ||
+      (issue.code === 'invalid_type' && issue.input !== undefined && issue.input !== null),
+  );
+}
 
 /**
- * centralErrorHandler — единственное место в программе, где ошибки
- * предметной области преобразуются в коды состояния HTTP (ЛР7, T6).
+ * centralErrorHandler — единственное место в программе, где все ошибки
+ * преобразуются в HTTP-ответы единого формата (ЛР8, B5, B6, B7).
  *
- * Таблица маппинга (согласно ЛР7, Таблица 2):
- *
- *  Ситуация                      | Ошибка            | HTTP-статус
- *  ------------------------------|-------------------|--------------------
- *  Ресурс создан                 | —                 | 201 Created + Location
- *  Успешное чтение/изменение     | —                 | 200 OK
- *  Успешное удаление             | —                 | 204 No Content
- *  Нарушение бизнес-правила      | ErrInvalidInput   | 400 Bad Request
- *  Ресурс не найден              | ErrNotFound       | 404 Not Found
- *  Дубликат / уже занято         | ErrAlreadyExists  | 409 Conflict
- *  Конфликт состояния            | ErrConflict       | 409 Conflict
- *  Любая непредвиденная ошибка   | —                 | 500 Internal Server Error
- *
- * Это middleware Express с четырьмя параметрами — Express распознаёт
- * его как обработчик ошибок по наличию параметра `err` первым.
+ * Таблица кодов ошибок API (Таблица 3 ЛР8):
+ *  VALIDATION_ERROR → 400 (нарушены правила валидации DTO или параметров пути/запроса)
+ *  MALFORMED_JSON   → 400 (синтаксическая ошибка JSON, неверный тип значения, неизвестное поле)
+ *  INVALID_INPUT    → 400 (нарушено бизнес-правило в сервисном слое)
+ *  NOT_FOUND        → 404 (ресурс не найден или неизвестный путь)
+ *  CONFLICT         → 409 (конфликт состояния или дубликат)
+ *  INTERNAL_ERROR   → 500 (любая непредвиденная ошибка; клиенту — только общее сообщение)
  */
 export function centralErrorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
-  // --- Ошибки предметной области ---
+  let requestId = res.locals['requestId'] as string | undefined;
+  if (!requestId) {
+    requestId = req.header('x-request-id')?.trim() || uuidv4();
+    res.locals['requestId'] = requestId;
+  }
+  if (!res.getHeader('X-Request-ID')) {
+    res.setHeader('X-Request-ID', requestId);
+  }
+
+  // --- 1. Ошибки декларативной валидации (Zod) ---
+  if (err instanceof ValidationRequestError || err instanceof ZodError) {
+    const zodError = err instanceof ValidationRequestError ? err.zodError : err;
+    const target: ValidationTarget = err instanceof ValidationRequestError ? err.target : 'body';
+    const details = formatZodIssues(zodError, target);
+
+    if (isMalformedBodyZodError(zodError, target)) {
+      res.status(400).json(
+        makeErrorResponse(
+          'MALFORMED_JSON',
+          'malformed JSON: unknown fields or invalid value types',
+          requestId,
+          details,
+        ),
+      );
+      return;
+    }
+
+    res.status(400).json(
+      makeErrorResponse('VALIDATION_ERROR', 'request validation failed', requestId, details),
+    );
+    return;
+  }
+
+  // --- 2. Синтаксически неверный JSON (express.json SyntaxError) ---
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json(
+      makeErrorResponse('MALFORMED_JSON', 'request body contains invalid JSON', requestId),
+    );
+    return;
+  }
+
+  // --- 3. Ошибки предметной области ---
   if (err instanceof ErrNotFound) {
-    res.status(404).json({ error: err.message, code: err.code });
+    res.status(404).json(
+      makeErrorResponse('NOT_FOUND', err.message, requestId),
+    );
     return;
   }
 
-  if (err instanceof ErrAlreadyExists) {
-    res.status(409).json({ error: err.message, code: err.code });
+  if (err instanceof ErrAlreadyExists || err instanceof ErrConflict) {
+    res.status(409).json(
+      makeErrorResponse('CONFLICT', err.message, requestId),
+    );
     return;
   }
 
-  if (err instanceof ErrConflict) {
-    res.status(409).json({ error: err.message, code: err.code });
+  if (err instanceof ErrInvalidInput || err instanceof AppError) {
+    res.status(400).json(
+      makeErrorResponse('INVALID_INPUT', err.message, requestId),
+    );
     return;
   }
 
-  if (err instanceof ErrInvalidInput) {
-    res.status(400).json({ error: err.message, code: err.code });
-    return;
-  }
+  // --- 4. Непредвиденные ошибки (500) ---
+  // Клиент получает ТОЛЬКО общее сообщение и requestId.
+  // Полный текст и стек вызовов пишутся в журнал сервера с тем же requestId.
+  const internalMessage = err instanceof Error ? err.message : String(err);
+  console.error(`[ERROR] [${requestId}] ${req.method} ${req.url}`, {
+    message: internalMessage,
+    stack: err instanceof Error ? err.stack : undefined,
+  });
 
-  // Прочие AppError (расширяемость на будущее)
-  if (err instanceof AppError) {
-    res.status(400).json({ error: err.message, code: err.code });
-    return;
-  }
-
-  // --- Непредвиденные ошибки (500) ---
-  const message = err instanceof Error ? err.message : 'Internal server error';
-  console.error('[Error]', err);
-  res.status(500).json({ error: message, code: 'INTERNAL_ERROR' });
+  res.status(500).json(
+    makeErrorResponse(
+      'INTERNAL_ERROR',
+      'Internal server error',
+      requestId,
+    ),
+  );
 }
