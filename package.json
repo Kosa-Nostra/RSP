@@ -11,11 +11,17 @@
     "start:prod": "node dist/cmd/app/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "migrate:up": "docker compose run --rm migrate",
     "migrate:down": "docker compose run --rm migrate -path=/migrations -database \"postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable\" down 1",
     "db:shell": "docker compose exec db psql -U ${DB_USER} -d ${DB_NAME}"
   },
-  "keywords": ["strength-training", "workout-planner", "clean-architecture", "rest-api"],
+  "keywords": [
+    "strength-training",
+    "workout-planner",
+    "clean-architecture",
+    "rest-api"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {

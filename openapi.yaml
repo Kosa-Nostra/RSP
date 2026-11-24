@@ -22,18 +22,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
-              example:
-                status: "pass"
-                app_name: "Strength Training Planner API"
-                version: "1.0.0"
-                environment: "development"
-                uptime: "42s"
-                timestamp: "2026-10-06T14:00:00.000Z"
-                checks:
-                  database:
-                    status: "up"
-                    latencyMs: 2.5
-                    database: "strength_planner_db"
         '500':
           description: Внутренняя ошибка сервиса
           content:
@@ -41,12 +29,187 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  # ===========================================================================
+  # Exercises (Упражнения) — первая сущность, полный CRUD (ЛР7, T1)
+  # ===========================================================================
+  /api/v1/exercises:
+    get:
+      tags:
+        - Exercises
+      summary: Получить список упражнений
+      operationId: listExercises
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Список упражнений
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExerciseResponse'
+    post:
+      tags:
+        - Exercises
+      summary: Создать новое упражнение
+      operationId: createExercise
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExerciseRequest'
+            example:
+              name: "Back Squat"
+              muscle_group: "quadriceps"
+              movement_pattern: "squat"
+              equipment: "barbell"
+      responses:
+        '201':
+          description: Упражнение создано
+          headers:
+            Location:
+              description: URL созданного ресурса
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExerciseResponse'
+        '400':
+          description: Неверные входные данные (нарушение бизнес-правила)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Упражнение с таким именем уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/exercises/{id}:
+    get:
+      tags:
+        - Exercises
+      summary: Получить упражнение по ID
+      operationId: getExerciseById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Упражнение найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExerciseResponse'
+        '404':
+          description: Упражнение не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Exercises
+      summary: Обновить упражнение
+      operationId: updateExercise
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateExerciseRequest'
+      responses:
+        '200':
+          description: Упражнение обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExerciseResponse'
+        '400':
+          description: Неверные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Упражнение не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Exercises
+      summary: Удалить упражнение
+      operationId: deleteExercise
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Упражнение удалено (без тела)
+        '404':
+          description: Упражнение не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ===========================================================================
+  # Programs (Тренировочные программы) — вторая сущность (ЛР7, T2)
+  # ===========================================================================
   /api/v1/programs:
     get:
       tags:
         - Programs
-      summary: Получить список доступных тренировочных программ
-      description: Возвращает список силовых курсов (GZCLP, 5/3/1, Блочная периодизация и др.)
+      summary: Получить список тренировочных программ
+      operationId: listPrograms
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
       responses:
         '200':
           description: Список программ
@@ -55,54 +218,173 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/TrainingProgram'
+                  $ref: '#/components/schemas/ProgramResponse'
     post:
       tags:
         - Programs
       summary: Создать новую тренировочную программу
+      operationId: createProgram
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateProgramInput'
+              $ref: '#/components/schemas/CreateProgramRequest'
+            example:
+              title: "GZCLP 4-Day Strength Linear Progression"
+              duration_weeks: 12
+              days_per_week: 4
+              progression_type: "linear"
+              is_public: false
       responses:
         '201':
-          description: Программа успешно создана
+          description: Программа создана
+          headers:
+            Location:
+              description: URL созданного ресурса
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrainingProgram'
+                $ref: '#/components/schemas/ProgramResponse'
+        '400':
+          description: Нарушение бизнес-правила (BR-P1 или BR-P2)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
-  /api/v1/workouts/{id}/sets:
-    post:
+  /api/v1/programs/{id}:
+    get:
       tags:
-        - Workouts
-      summary: Записать выполненный подход (сет) в тренировке
-      description: Фиксирует рабочий вес, количество повторений и оценку усилия RPE
+        - Programs
+      summary: Получить тренировочную программу по ID
+      operationId: getProgramById
       parameters:
         - name: id
           in: path
           required: true
           schema:
             type: string
-          description: Идентификатор тренировочной сессии
+            format: uuid
+      responses:
+        '200':
+          description: Программа найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResponse'
+        '404':
+          description: Программа не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Programs
+      summary: Изменить тренировочную программу
+      operationId: updateProgram
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LogSetInput'
+              $ref: '#/components/schemas/UpdateProgramRequest'
       responses:
-        '201':
-          description: Подход сохранен
+        '200':
+          description: Программа обновлена
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WorkoutSet'
+                $ref: '#/components/schemas/ProgramResponse'
+        '400':
+          description: Нарушение бизнес-правила
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Программа не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Programs
+      summary: Удалить тренировочную программу
+      operationId: deleteProgram
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Программа удалена (без тела)
+        '404':
+          description: Программа не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Нельзя удалить опубликованную программу (BR-P4)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/programs/{id}/publish:
+    post:
+      tags:
+        - Programs
+      summary: Опубликовать тренировочную программу (операция изменения состояния)
+      description: |
+        Переводит программу в публичный статус (is_public = true).
+        Нельзя опубликовать уже опубликованную программу — 409 Conflict (BR-P3).
+      operationId: publishProgram
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Программа успешно опубликована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResponse'
+        '404':
+          description: Программа не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Программа уже опубликована (BR-P3)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
 components:
   schemas:
+    # HealthResponse (ЛР5)
     HealthResponse:
       type: object
       required:
@@ -118,55 +400,125 @@ components:
           example: "pass"
         app_name:
           type: string
-          example: "Strength Training Planner API"
         version:
           type: string
-          example: "1.0.0"
         environment:
           type: string
-          example: "development"
         uptime:
           type: string
-          example: "42s"
         timestamp:
           type: string
           format: date-time
         checks:
           type: object
-          properties:
-            database:
-              type: object
-              properties:
-                status:
-                  type: string
-                  example: "up"
-                latencyMs:
-                  type: number
-                  example: 2.1
-                database:
-                  type: string
-                  example: "strength_planner_db"
 
-    TrainingProgram:
+    # Exercise schemas
+    ExerciseResponse:
       type: object
+      required:
+        - id
+        - name
+        - muscle_group
+        - movement_pattern
+        - equipment
+        - created_at
       properties:
         id:
           type: string
-          example: "prog-101"
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        name:
+          type: string
+          example: "Back Squat"
+        muscle_group:
+          type: string
+          example: "quadriceps"
+        movement_pattern:
+          type: string
+          enum: [squat, bench, deadlift, ohp, row, pull, accessory]
+          example: "squat"
+        equipment:
+          type: string
+          example: "barbell"
+        created_at:
+          type: string
+          format: date-time
+
+    CreateExerciseRequest:
+      type: object
+      required:
+        - name
+        - muscle_group
+        - movement_pattern
+      properties:
+        name:
+          type: string
+        muscle_group:
+          type: string
+        movement_pattern:
+          type: string
+          enum: [squat, bench, deadlift, ohp, row, pull, accessory]
+        equipment:
+          type: string
+          default: "barbell"
+
+    UpdateExerciseRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        muscle_group:
+          type: string
+        movement_pattern:
+          type: string
+          enum: [squat, bench, deadlift, ohp, row, pull, accessory]
+        equipment:
+          type: string
+
+    # Program schemas
+    ProgramResponse:
+      type: object
+      required:
+        - id
+        - title
+        - duration_weeks
+        - days_per_week
+        - progression_type
+        - is_public
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
         title:
           type: string
           example: "GZCLP 4-Day Strength Linear Progression"
+        author_id:
+          type: string
+          format: uuid
+          nullable: true
         duration_weeks:
           type: integer
+          minimum: 1
+          maximum: 52
           example: 12
         days_per_week:
           type: integer
+          minimum: 1
+          maximum: 7
           example: 4
         progression_type:
           type: string
+          enum: [linear, undulating, block, conjugate]
           example: "linear"
+        is_public:
+          type: boolean
+          example: false
+        created_at:
+          type: string
+          format: date-time
 
-    CreateProgramInput:
+    CreateProgramRequest:
       type: object
       required:
         - title
@@ -175,57 +527,54 @@ components:
       properties:
         title:
           type: string
+        author_id:
+          type: string
+          format: uuid
+          nullable: true
         duration_weeks:
           type: integer
+          minimum: 1
+          maximum: 52
         days_per_week:
           type: integer
+          minimum: 1
+          maximum: 7
         progression_type:
           type: string
+          enum: [linear, undulating, block, conjugate]
+          default: "linear"
+        is_public:
+          type: boolean
+          default: false
 
-    LogSetInput:
-      type: object
-      required:
-        - exercise_id
-        - set_num
-        - actual_weight
-        - actual_reps
-      properties:
-        exercise_id:
-          type: string
-        set_num:
-          type: integer
-        actual_weight:
-          type: number
-        actual_reps:
-          type: integer
-        rpe_rating:
-          type: number
-          example: 8.5
-
-    WorkoutSet:
+    UpdateProgramRequest:
       type: object
       properties:
-        id:
+        title:
           type: string
-        session_id:
-          type: string
-        exercise_id:
-          type: string
-        set_num:
+        duration_weeks:
           type: integer
-        actual_weight:
-          type: number
-        actual_reps:
+          minimum: 1
+          maximum: 52
+        days_per_week:
           type: integer
-        rpe_rating:
-          type: number
+          minimum: 1
+          maximum: 7
+        progression_type:
+          type: string
+          enum: [linear, undulating, block, conjugate]
+        is_public:
+          type: boolean
 
     ErrorResponse:
       type: object
+      required:
+        - error
+        - code
       properties:
-        status:
-          type: string
-          example: "fail"
         error:
           type: string
-          example: "Internal server error"
+          example: "Program not found"
+        code:
+          type: string
+          example: "NOT_FOUND"

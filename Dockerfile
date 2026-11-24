@@ -1,6 +1,5 @@
-# ========================================================
+
 # Этап 1: Сборка TypeScript приложения (Builder Stage)
-# ========================================================
 FROM node:20-alpine AS builder
 
 WORKDIR /app
@@ -19,9 +18,9 @@ COPY internal ./internal
 # Компилируем исходный код TypeScript в JavaScript (каталог dist/)
 RUN npm run build
 
-# ========================================================
+
 # Этап 2: Финальный легковесный образ (Production Runner)
-# ========================================================
+# 
 FROM node:20-alpine AS runner
 
 WORKDIR /app
