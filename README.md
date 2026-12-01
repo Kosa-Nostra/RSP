@@ -57,6 +57,10 @@
 | `DB_HOST` | Хост базы данных | `localhost` |
 | `DB_PORT` | Порт СУБД PostgreSQL | `5432` |
 | `DB_NAME` | Имя базы данных | `strength_planner_db` |
+| `DB_USER` | Пользователь PostgreSQL | `app_user` |
+| `DB_PASSWORD` | Пароль пользователя PostgreSQL | `—` |
+| `JWT_SECRET` | Секретный ключ подписи JWT (HS256, обязателен) | `—` |
+| `JWT_TTL` | Время жизни JWT-токена (в секундах) | `3600` |
 
 ---
 
@@ -225,6 +229,44 @@ curl -i -X POST http://localhost:8080/api/v1/programs \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"title":"My GZCLP","duration_weeks":12,"days_per_week":4}'
+```
+
+---
+
+## ЛР 10 (Итоговая): Тестирование, наблюдаемость и сборка проекта
+
+### Стек технологий и архитектура
+- **Runtime & Язык:** Node.js 20 + TypeScript 5 (ESM)
+- **Web & Валидация:** Express 4, Zod 4 (`validate` middleware), централизованный `centralErrorHandler`
+- **Безопасность:** `bcryptjs`, `jsonwebtoken` (HS256), RBAC (`user`/`admin`) и контроль владения ресурсом
+- **БД и миграции:** PostgreSQL 16 (`pg` с параметризованными запросами) + `golang-migrate` (схема описана в [ARCHITECTURE.md](ARCHITECTURE.md) и [migrations/](migrations/))
+- **Тестирование:** Vitest + Supertest (`npm test` — модульные, HTTP-безопасности и E2E-тесты; `npm run test:integration` — тесты с реальным PostgreSQL)
+- **Контейнеризация:** Multi-stage `Dockerfile` (непривилегированный пользователь `node`) + `docker-compose.yml` с `healthcheck` для `db` и `app`
+
+### Наблюдаемость (Health Check и Access Logs)
+- **Диагностический Health Check (`GET /api/v1/health`):** выполняет `SELECT 1` в PostgreSQL; возвращает `200 OK` (`{"status":"UP","db":"UP",...}`) при доступной БД и `503 Service Unavailable` (`{"status":"DOWN","db":"DOWN",...}`) при потере соединения.
+- **Структурированный журнал запросов (`accessLogMiddleware`):** пишет JSON-запись по каждому запросу (`timestamp`, `requestId`, `method`, `path`, `status`, `latency_ms`, `userId`). Заголовок `Authorization`, JWT-токены и пароли в логи не попадают.
+
+### Воспроизводимый запуск с нуля (Docker Compose)
+```bash
+# 1. Скопируйте шаблон переменных окружения и задайте секреты (DB_PASSWORD, JWT_SECRET)
+cp .env.example .env
+
+# 2. Чистый запуск: PostgreSQL → автоматические миграции → приложение (с healthcheck)
+docker compose down -v && docker compose up --build -d
+
+# 3. Проверка здоровья и логов
+curl -i http://localhost:8080/api/v1/health
+docker compose logs --tail=20 app
+```
+
+### Полный прогон автотестов одной командой
+```bash
+# Модульные тесты сервисов (ЛР7/ЛР9), HTTP-тесты валидации и безопасности (ЛР8/ЛР9) и E2E-сценарий (ЛР10):
+npm test
+
+# Интеграционные тесты репозиториев и E2E против живого PostgreSQL:
+npm run test:integration
 ```
 
 ---

@@ -17,7 +17,16 @@ paths:
       operationId: getHealth
       responses:
         '200':
-          description: Сервис работает нормально
+          description: Сервис и PostgreSQL доступны
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: База данных недоступна
           headers:
             X-Request-ID:
               $ref: '#/components/headers/XRequestID'
@@ -673,11 +682,12 @@ components:
           type: integer
           example: 3600
 
-    # HealthResponse (ЛР5)
+    # HealthResponse (ЛР5 + ЛР10)
     HealthResponse:
       type: object
       required:
         - status
+        - db
         - app_name
         - version
         - environment
@@ -686,7 +696,12 @@ components:
       properties:
         status:
           type: string
-          example: "pass"
+          enum: [UP, DOWN]
+          example: "UP"
+        db:
+          type: string
+          enum: [UP, DOWN]
+          example: "UP"
         app_name:
           type: string
         version:

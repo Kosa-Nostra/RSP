@@ -44,10 +44,10 @@ export class HealthRepositoryPostgres implements IHealthRepository {
 
   async checkDatabaseHealth(): Promise<DatabaseHealth> {
     const start = performance.now();
+    let client;
     try {
-      const client = await this.pool.connect();
+      client = await this.pool.connect();
       await client.query('SELECT 1');
-      client.release();
       return {
         status: 'up',
         latencyMs: Math.round((performance.now() - start) * 100) / 100,
@@ -59,6 +59,8 @@ export class HealthRepositoryPostgres implements IHealthRepository {
         latencyMs: Math.round((performance.now() - start) * 100) / 100,
         database: this.dbName,
       };
+    } finally {
+      client?.release();
     }
   }
 }

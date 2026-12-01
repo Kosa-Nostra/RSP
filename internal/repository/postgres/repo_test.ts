@@ -168,3 +168,94 @@ describe('ExerciseRepository', () => {
     expect(updated.equipment).toBe(created.equipment);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Сквозной E2E-тест с реальным PostgreSQL (ЛР10, Ф4)
+// ---------------------------------------------------------------------------
+import request from 'supertest';
+import { createApp } from '../../app/app.js';
+import { ProgramRepository } from './program_repo.js';
+import { HealthRepositoryPostgres } from '../health.repository.js';
+import { HealthService } from '../../service/health.service.js';
+import { AuthService, JwtTokenService } from '../../service/auth.service.js';
+import { ExerciseService } from '../../service/exercise.service.js';
+import { ProgramService } from '../../service/program.service.js';
+import { HealthController } from '../../controller/health.controller.js';
+import { AuthController } from '../../controller/auth.controller.js';
+import { ExerciseController } from '../../controller/exercise.controller.js';
+import { ProgramController } from '../../controller/program.controller.js';
+import type { AppConfig } from '../../config/config.js';
+
+describe('E2E HTTP + PostgreSQL (ЛР10)', () => {
+  it('Полный сценарий: register → login → create → get → conflict → delete в PostgreSQL', async () => {
+    const config: AppConfig = {
+      appName: 'Integration E2E API',
+      appEnv: 'test',
+      port: 0,
+      version: '1.0.0',
+      db: {
+        host: process.env.DB_HOST ?? 'localhost',
+        port: Number(process.env.DB_PORT ?? 5432),
+        name: process.env.DB_NAME ?? 'strength_planner_db',
+        user: process.env.DB_USER ?? 'app_user',
+        password: process.env.DB_PASSWORD ?? '',
+        maxConns: 3,
+        connectionString: '',
+      },
+      jwtSecret: process.env.JWT_SECRET || 'integration-test-jwt-secret',
+      jwtTtlSeconds: 3600,
+    };
+
+    const userRepo = new UserRepository(pool);
+    const exerciseRepo = new ExerciseRepository(pool);
+    const programRepo = new ProgramRepository(pool);
+    const tokenService = new JwtTokenService(config.jwtSecret, config.jwtTtlSeconds);
+
+    const app = createApp({
+      appName: config.appName,
+      version: config.version,
+      appEnv: config.appEnv,
+      healthController: new HealthController(
+        new HealthService(new HealthRepositoryPostgres(pool, config.db.name), config),
+      ),
+      authController: new AuthController(new AuthService(userRepo, tokenService)),
+      tokenService,
+      exerciseController: new ExerciseController(new ExerciseService(exerciseRepo)),
+      programController: new ProgramController(new ProgramService(programRepo)),
+    });
+
+    const email = `e2e_pg_${Date.now()}@test.local`;
+    const password = 'StrongPassword123';
+
+    const healthRes = await request(app).get('/api/v1/health');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.body.status).toBe('UP');
+    expect(healthRes.body.db).toBe('UP');
+
+    const reg = await request(app).post('/api/v1/auth/register').send({ email, password });
+    expect(reg.status).toBe(201);
+
+    const login = await request(app).post('/api/v1/auth/login').send({ email, password });
+    expect(login.status).toBe(200);
+    const token = login.body.accessToken as string;
+
+    const created = await request(app)
+      .post('/api/v1/programs')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'PG E2E Plan', duration_weeks: 10, days_per_week: 4 });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+
+    const pub1 = await request(app)
+      .post(`/api/v1/programs/${id}/publish`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(pub1.status).toBe(200);
+
+    const pub2 = await request(app)
+      .post(`/api/v1/programs/${id}/publish`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(pub2.status).toBe(409);
+
+    await pool.query('DELETE FROM programs WHERE id = $1', [id]);
+  });
+});

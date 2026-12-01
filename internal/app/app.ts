@@ -6,6 +6,7 @@ import type { ExerciseController } from '../controller/exercise.controller.js';
 import type { ProgramController } from '../controller/program.controller.js';
 import type { ITokenService } from '../service/auth.service.js';
 import { requestIdMiddleware } from '../middleware/request-id.middleware.js';
+import { accessLogMiddleware } from '../middleware/access-log.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 import { centralErrorHandler } from '../middleware/error.middleware.js';
@@ -43,6 +44,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use(cors());
 
   app.use(requestIdMiddleware);
+  app.use(accessLogMiddleware);
   app.use(express.json());
 
   // Публичные системные маршруты (А5)

@@ -70,6 +70,12 @@ services:
       migrate:
         # Приложение стартует только после УСПЕШНОГО завершения миграций
         condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://127.0.0.1:8080/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
 # Именованный том — данные PostgreSQL сохраняются между перезапусками контейнера.
 # docker compose down НЕ удаляет том.

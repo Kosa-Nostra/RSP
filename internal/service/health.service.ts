@@ -2,7 +2,8 @@ import { AppConfig } from '../config/config.js';
 import { IHealthRepository } from '../repository/health.repository.js';
 
 export interface SystemHealthInfo {
-  status: 'pass' | 'fail';
+  status: 'UP' | 'DOWN';
+  db: 'UP' | 'DOWN';
   appName: string;
   version: string;
   environment: string;
@@ -21,6 +22,9 @@ export interface IHealthService {
   getHealth(): Promise<SystemHealthInfo>;
 }
 
+/**
+ * HealthService — диагностическая проверка состояния сервиса и PostgreSQL (ЛР10, Ф1).
+ */
 export class HealthService implements IHealthService {
   private readonly config: AppConfig;
   private readonly healthRepo: IHealthRepository;
@@ -38,7 +42,8 @@ export class HealthService implements IHealthService {
     const isSystemHealthy = dbHealth.status === 'up';
 
     return {
-      status: isSystemHealthy ? 'pass' : 'fail',
+      status: isSystemHealthy ? 'UP' : 'DOWN',
+      db: isSystemHealthy ? 'UP' : 'DOWN',
       appName: this.config.appName,
       version: this.config.version,
       environment: this.config.appEnv,

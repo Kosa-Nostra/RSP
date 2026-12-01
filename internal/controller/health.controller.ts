@@ -5,10 +5,9 @@ import { IHealthService } from '../service/health.service.js';
  * Controller / Transport Layer
  * GET /api/v1/health
  *
- * Возвращает:
- *  HTTP 200 — сервис и все зависимости в порядке (status: "pass")
- *  HTTP 503 — БД недоступна (status: "fail")
- * Непредвиденные ошибки передаются в centralErrorHandler через next(error) (ЛР8, B5).
+ * Возвращает (ЛР10, Ф1):
+ *  HTTP 200 — сервис и PostgreSQL доступны ({"status":"UP","db":"UP", ...})
+ *  HTTP 503 — БД недоступна ({"status":"DOWN","db":"DOWN", ...})
  */
 export class HealthController {
   private readonly healthService: IHealthService;
@@ -20,10 +19,11 @@ export class HealthController {
   getHealth = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const healthData = await this.healthService.getHealth();
-      const httpStatus = healthData.status === 'pass' ? 200 : 503;
+      const httpStatus = healthData.status === 'UP' ? 200 : 503;
 
       res.status(httpStatus).json({
         status: healthData.status,
+        db: healthData.db,
         app_name: healthData.appName,
         version: healthData.version,
         environment: healthData.environment,
