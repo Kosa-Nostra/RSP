@@ -16,6 +16,8 @@ import type { Program, CreateProgramInput } from '../domain/program.js';
 export interface ListOptions {
   limit: number;
   offset: number;
+  /** Опциональная фильтрация для списка программ: свои или публичные (ЛР9, А7) */
+  visibleToUserId?: string;
 }
 
 // ---------------------------------------------------------------------------

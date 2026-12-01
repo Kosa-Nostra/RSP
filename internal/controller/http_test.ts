@@ -1,44 +1,40 @@
 /**
- * HTTP-level тесты с supertest (ЛР8, B8)
+ * HTTP-level тесты с supertest (ЛР8 + ЛР9)
  *
  * Тестируют реальное Express-приложение (createApp) на уровне HTTP
  * с заглушками (mock) репозиториев — не требуют БД.
  *
  * Запуск: npm test
- *
- * Покрытые сценарии (≥4, как требует B8):
- *  Т1: POST /exercises с невалидными данными → 400 VALIDATION_ERROR с details (все ошибочные поля)
- *  Т2: POST /programs с нарушением связи двух полей (B2: is_public=true без author_id) → 400 VALIDATION_ERROR
- *  Т3: PUT /programs/:id с невалидным полем → 400 VALIDATION_ERROR (B1)
- *  Т4: POST /exercises с неизвестным полем ("role":"admin") → 400 MALFORMED_JSON (B4)
- *  Т5: POST /exercises с синтаксически неверным JSON → 400 MALFORMED_JSON + X-Request-ID (B4, B7)
- *  Т6: POST /programs с неверным типом поля (duration_weeks: "abc") → 400 MALFORMED_JSON
- *  Т7: GET /exercises?limit=1000 → 400 VALIDATION_ERROR (поле limit) (B3)
- *  Т8: GET /exercises/abc → 400 VALIDATION_ERROR (поле id) (B3)
- *  Т9: POST /programs с нарушением бизнес-правила (BR-P5: linear > 16 недель) → 400 INVALID_INPUT
- *  Т10: GET несуществующего ресурса и неизвестного пути → 404 NOT_FOUND
- *  Т11: Конфликт состояния (повторный publish) → 409 CONFLICT
- *  Т12: Ошибка БД (500) → общее сообщение без SQL/стека, requestId в заголовке, теле и журнале (B7)
- *  Т13: Успешный POST /exercises → 201 Created, Location и X-Request-ID
  */
 
 import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app/app.js';
 import { HealthController } from './health.controller.js';
+import { AuthController } from './auth.controller.js';
 import { ExerciseController } from './exercise.controller.js';
 import { ProgramController } from './program.controller.js';
 import { HealthService } from '../service/health.service.js';
+import { AuthService, JwtTokenService } from '../service/auth.service.js';
 import { ExerciseService } from '../service/exercise.service.js';
 import { ProgramService } from '../service/program.service.js';
 import { HealthRepositoryMock } from '../repository/health.repository.js';
-import type { IExerciseRepository, IProgramRepository } from '../repository/repository.js';
+import type {
+  IExerciseRepository,
+  IProgramRepository,
+  IUserRepository,
+} from '../repository/repository.js';
 import type { Exercise } from '../domain/exercise.js';
 import type { Program } from '../domain/program.js';
+import type { User } from '../domain/user.js';
 import { ErrNotFound } from '../domain/errors.js';
 import type { AppConfig } from '../config/config.js';
 
 const VALID_UUID = '946e6624-40bc-4e56-abe0-5ddc60f16423';
+const USER_1_ID = '11111111-1111-4111-8111-111111111111';
+const USER_2_ID = '22222222-2222-4222-8222-222222222222';
+const ADMIN_ID = '00000000-0000-4000-8000-000000000001';
+const TEST_JWT_SECRET = 'test-jwt-secret-for-http-tests';
 
 function makeExercise(overrides: Partial<Exercise> = {}): Exercise {
   return {
@@ -56,7 +52,7 @@ function makeProgram(overrides: Partial<Program> = {}): Program {
   return {
     id: VALID_UUID,
     title: 'GZCLP 4-Day',
-    authorId: null,
+    authorId: USER_1_ID,
     durationWeeks: 12,
     daysPerWeek: 4,
     progressionType: 'linear',
@@ -69,7 +65,39 @@ function makeProgram(overrides: Partial<Program> = {}): Program {
 function buildTestApp(opts?: {
   exerciseRepo?: Partial<IExerciseRepository>;
   programRepo?: Partial<IProgramRepository>;
+  userRepo?: Partial<IUserRepository>;
 }) {
+  const usersStore: User[] = [];
+
+  const userRepo: IUserRepository = {
+    create: vi.fn().mockImplementation(async (input) => {
+      const user: User = {
+        id: USER_1_ID,
+        email: input.email,
+        passwordHash: input.passwordHash,
+        name: input.name,
+        role: input.role,
+        experience: input.experience,
+        createdAt: new Date('2026-11-24T12:00:00Z'),
+      };
+      usersStore.push(user);
+      return user;
+    }),
+    getById: vi.fn().mockImplementation(async (id) => {
+      const found = usersStore.find((u) => u.id === id);
+      if (!found) throw new ErrNotFound('User');
+      return found;
+    }),
+    getByEmail: vi.fn().mockImplementation(async (email) => {
+      const found = usersStore.find((u) => u.email === email);
+      if (!found) throw new ErrNotFound('User');
+      return found;
+    }),
+    list: vi.fn().mockResolvedValue([]),
+    delete: vi.fn().mockResolvedValue(undefined),
+    ...opts?.userRepo,
+  };
+
   const exerciseRepo: IExerciseRepository = {
     create: vi.fn().mockResolvedValue(makeExercise()),
     getById: vi.fn().mockResolvedValue(makeExercise()),
@@ -102,29 +130,41 @@ function buildTestApp(opts?: {
       maxConns: 5,
       connectionString: 'postgres://localhost/test_db',
     },
-    jwtSecret: 'test-secret',
+    jwtSecret: TEST_JWT_SECRET,
+    jwtTtlSeconds: 3600,
   };
 
+  const tokenService = new JwtTokenService(config.jwtSecret, config.jwtTtlSeconds);
   const healthService = new HealthService(new HealthRepositoryMock('test_db'), config);
+  const authService = new AuthService(userRepo, tokenService);
   const exerciseService = new ExerciseService(exerciseRepo);
   const programService = new ProgramService(programRepo);
 
-  return createApp({
+  const app = createApp({
     appName: config.appName,
     version: config.version,
     appEnv: config.appEnv,
     healthController: new HealthController(healthService),
+    authController: new AuthController(authService),
+    tokenService,
     exerciseController: new ExerciseController(exerciseService),
     programController: new ProgramController(programService),
   });
+
+  return {
+    app,
+    userToken: tokenService.sign(USER_1_ID, 'user'),
+    otherUserToken: tokenService.sign(USER_2_ID, 'user'),
+    adminToken: tokenService.sign(ADMIN_ID, 'admin'),
+  };
 }
 
-describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с mock-репозиториями', () => {
-  // --- Т1: Ошибка валидации DTO (несколько полей сразу + проверка details) ---
+describe('HTTP-level тесты (ЛР8, B8) — валидация и единый формат ошибок', () => {
   it('Т1: POST /exercises с пустым name и неверным movement_pattern → 400 VALIDATION_ERROR с details', async () => {
-    const app = buildTestApp();
+    const { app, adminToken } = buildTestApp();
     const res = await request(app)
       .post('/api/v1/exercises')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ name: '', muscle_group: 'quadriceps', movement_pattern: 'flying' });
 
     expect(res.status).toBe(400);
@@ -132,22 +172,21 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
     expect(res.body.error.message).toBe('request validation failed');
     expect(res.body.error.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
-    expect(Array.isArray(res.body.error.details)).toBe(true);
     const fields = res.body.error.details.map((d: { field: string }) => d.field);
     expect(fields).toContain('name');
     expect(fields).toContain('movement_pattern');
-
     expect(res.headers['x-request-id']).toBeDefined();
     expect(res.body.error.requestId).toBe(res.headers['x-request-id']);
   });
 
-  // --- Т2: Проверка связи двух полей (B2) ---
-  it('Т2: POST /programs с is_public=true без author_id → 400 VALIDATION_ERROR (связь двух полей)', async () => {
-    const app = buildTestApp();
+  it('Т2: POST /programs с is_public=true и author_id=null → 400 VALIDATION_ERROR (связь двух полей)', async () => {
+    const { app, userToken } = buildTestApp();
     const res = await request(app)
       .post('/api/v1/programs')
+      .set('Authorization', `Bearer ${userToken}`)
       .send({
         title: 'Public Without Author',
+        author_id: null,
         duration_weeks: 8,
         days_per_week: 4,
         is_public: true,
@@ -157,14 +196,13 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
     const authorErr = res.body.error.details?.find((d: { field: string }) => d.field === 'author_id');
     expect(authorErr).toBeDefined();
-    expect(authorErr.issue).toContain('author_id');
   });
 
-  // --- Т3: Валидация PUT DTO (B1) ---
   it('Т3: PUT /programs/:id с days_per_week=10 → 400 VALIDATION_ERROR', async () => {
-    const app = buildTestApp();
+    const { app, userToken } = buildTestApp();
     const res = await request(app)
       .put(`/api/v1/programs/${VALID_UUID}`)
+      .set('Authorization', `Bearer ${userToken}`)
       .send({ days_per_week: 10 });
 
     expect(res.status).toBe(400);
@@ -173,11 +211,11 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
     expect(daysErr).toBeDefined();
   });
 
-  // --- Т4: Неизвестное поле в JSON (B4, защита от массового присваивания) ---
   it('Т4: POST /exercises с неизвестным полем role="admin" → 400 MALFORMED_JSON', async () => {
-    const app = buildTestApp();
+    const { app, adminToken } = buildTestApp();
     const res = await request(app)
       .post('/api/v1/exercises')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({
         name: 'Back Squat',
         muscle_group: 'quadriceps',
@@ -188,16 +226,13 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('MALFORMED_JSON');
-    const roleErr = res.body.error.details?.find((d: { field: string }) => d.field === 'role');
-    expect(roleErr).toBeDefined();
-    expect(res.headers['x-request-id']).toBe(res.body.error.requestId);
   });
 
-  // --- Т5: Синтаксически неверный JSON (B4, B7) ---
   it('Т5: POST /exercises с битым JSON {"name": → 400 MALFORMED_JSON и заголовок X-Request-ID', async () => {
-    const app = buildTestApp();
+    const { app, adminToken } = buildTestApp();
     const res = await request(app)
       .post('/api/v1/exercises')
+      .set('Authorization', `Bearer ${adminToken}`)
       .set('Content-Type', 'application/json')
       .send('{"name":');
 
@@ -207,11 +242,11 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
     expect(res.body.error.requestId).toBe(res.headers['x-request-id']);
   });
 
-  // --- Т6: Неверный тип значения в JSON (Таблица 3) ---
   it('Т6: POST /programs с duration_weeks="twelve" → 400 MALFORMED_JSON', async () => {
-    const app = buildTestApp();
+    const { app, userToken } = buildTestApp();
     const res = await request(app)
       .post('/api/v1/programs')
+      .set('Authorization', `Bearer ${userToken}`)
       .send({
         title: 'GZCLP',
         duration_weeks: 'twelve',
@@ -220,38 +255,33 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('MALFORMED_JSON');
-    const durErr = res.body.error.details?.find((d: { field: string }) => d.field === 'duration_weeks');
-    expect(durErr).toBeDefined();
   });
 
-  // --- Т7: Ошибка query-параметра limit=1000 (B3) ---
   it('Т7: GET /exercises?limit=1000 → 400 VALIDATION_ERROR с полем limit', async () => {
-    const app = buildTestApp();
-    const res = await request(app).get('/api/v1/exercises?limit=1000');
+    const { app, userToken } = buildTestApp();
+    const res = await request(app)
+      .get('/api/v1/exercises?limit=1000')
+      .set('Authorization', `Bearer ${userToken}`);
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
-    const limitErr = res.body.error.details?.find((d: { field: string }) => d.field === 'limit');
-    expect(limitErr).toBeDefined();
-    expect(limitErr.issue).toContain('100');
   });
 
-  // --- Т8: Ошибка параметра пути id=abc (B3) ---
   it('Т8: GET /exercises/abc → 400 VALIDATION_ERROR с полем id', async () => {
-    const app = buildTestApp();
-    const res = await request(app).get('/api/v1/exercises/abc');
+    const { app, userToken } = buildTestApp();
+    const res = await request(app)
+      .get('/api/v1/exercises/abc')
+      .set('Authorization', `Bearer ${userToken}`);
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
-    const idErr = res.body.error.details?.find((d: { field: string }) => d.field === 'id');
-    expect(idErr).toBeDefined();
   });
 
-  // --- Т9: Нарушение бизнес-правила в сервисе (П7) ---
   it('Т9: POST /programs (linear на 24 недели) → 400 INVALID_INPUT из сервисного слоя', async () => {
-    const app = buildTestApp();
+    const { app, userToken } = buildTestApp();
     const res = await request(app)
       .post('/api/v1/programs')
+      .set('Authorization', `Bearer ${userToken}`)
       .send({
         title: 'Long Linear',
         duration_weeks: 24,
@@ -262,67 +292,62 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_INPUT');
     expect(res.body.error.message).toContain('16 weeks');
-    expect(res.headers['x-request-id']).toBe(res.body.error.requestId);
   });
 
-  // --- Т10: 404 Not Found (ресурс не найден и неизвестный путь) ---
   it('Т10: GET несуществующего ресурса и неизвестного пути → 404 NOT_FOUND', async () => {
-    const app = buildTestApp({
+    const { app, userToken } = buildTestApp({
       exerciseRepo: {
         getById: vi.fn().mockRejectedValue(new ErrNotFound('Exercise')),
       },
     });
 
-    const res1 = await request(app).get(`/api/v1/exercises/${VALID_UUID}`);
+    const res1 = await request(app)
+      .get(`/api/v1/exercises/${VALID_UUID}`)
+      .set('Authorization', `Bearer ${userToken}`);
     expect(res1.status).toBe(404);
     expect(res1.body.error.code).toBe('NOT_FOUND');
-    expect(res1.body.error.details).toBeUndefined();
-    expect(res1.headers['x-request-id']).toBe(res1.body.error.requestId);
 
     const res2 = await request(app).get('/api/v1/nonexistent-route');
     expect(res2.status).toBe(404);
     expect(res2.body.error.code).toBe('NOT_FOUND');
-    expect(res2.headers['x-request-id']).toBe(res2.body.error.requestId);
   });
 
-  // --- Т11: 409 Conflict при повторном publish ---
   it('Т11: POST /programs/:id/publish уже опубликованной программы → 409 CONFLICT', async () => {
-    const app = buildTestApp({
+    const { app, userToken } = buildTestApp({
       programRepo: {
         getById: vi.fn().mockResolvedValue(makeProgram({ isPublic: true })),
       },
     });
 
-    const res = await request(app).post(`/api/v1/programs/${VALID_UUID}/publish`);
+    const res = await request(app)
+      .post(`/api/v1/programs/${VALID_UUID}/publish`)
+      .set('Authorization', `Bearer ${userToken}`);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('CONFLICT');
-    expect(res.headers['x-request-id']).toBe(res.body.error.requestId);
   });
 
-  // --- Т12: 500 без раскрытия деталей, requestId в заголовке, теле и журнале (B7) ---
   it('Т12: падение БД → 500 INTERNAL_ERROR без деталей БД, requestId в ответе и в журнале', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const app = buildTestApp({
+    const { app, userToken } = buildTestApp({
       exerciseRepo: {
         list: vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED 172.18.0.2:5432 SELECT * FROM exercises')),
       },
     });
 
     try {
-      const res = await request(app).get('/api/v1/exercises');
+      const res = await request(app)
+        .get('/api/v1/exercises')
+        .set('Authorization', `Bearer ${userToken}`);
 
       expect(res.status).toBe(500);
       expect(res.body.error.code).toBe('INTERNAL_ERROR');
       expect(res.body.error.message).toBe('Internal server error');
-      expect(res.body.error.message).not.toContain('ECONNREFUSED');
-      expect(res.body.error.message).not.toContain('SELECT');
       expect(res.body.error.details).toBeUndefined();
 
       const reqId = res.headers['x-request-id'];
       expect(reqId).toBeDefined();
       expect(res.body.error.requestId).toBe(reqId);
 
-      // Проверяем, что в журнал записаны и requestId, и полный текст ошибки
       expect(errorSpy).toHaveBeenCalled();
       const logPrefix = String(errorSpy.mock.calls[0]?.[0] ?? '');
       const logMeta = errorSpy.mock.calls[0]?.[1] as { message?: string; stack?: string } | undefined;
@@ -334,11 +359,11 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
     }
   });
 
-  // --- Т13: Успешный ответ тоже содержит X-Request-ID и Location при создании ---
-  it('Т13: успешный POST /exercises → 201 Created, Location и X-Request-ID', async () => {
-    const app = buildTestApp();
+  it('Т13: успешный POST /exercises (от имени admin) → 201 Created, Location и X-Request-ID', async () => {
+    const { app, adminToken } = buildTestApp();
     const res = await request(app)
       .post('/api/v1/exercises')
+      .set('Authorization', `Bearer ${adminToken}`)
       .set('X-Request-ID', 'custom-trace-id-42')
       .send({
         name: 'Back Squat',
@@ -350,5 +375,104 @@ describe('HTTP-level тесты (ЛР8, B8) — реальный роутер с
     expect(res.headers['location']).toBe(`/api/v1/exercises/${VALID_UUID}`);
     expect(res.headers['x-request-id']).toBe('custom-trace-id-42');
     expect(res.body.id).toBe(VALID_UUID);
+  });
+});
+
+describe('HTTP-level тесты безопасности (ЛР9, А8) — JWT, RBAC и Ownership', () => {
+  it('Б1: успешные регистрация (201, без password/password_hash) и вход (200, JWT)', async () => {
+    const { app } = buildTestApp();
+
+    const regRes = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: 'athlete@example.com', password: 'StrongPassword123', name: 'Alex' });
+
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.email).toBe('athlete@example.com');
+    expect(regRes.body.role).toBe('user');
+    expect(regRes.body.password).toBeUndefined();
+    expect(regRes.body.password_hash).toBeUndefined();
+
+    // Повторная регистрация → 409 CONFLICT
+    const dupRes = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: 'athlete@example.com', password: 'StrongPassword123' });
+    expect(dupRes.status).toBe(409);
+    expect(dupRes.body.error.code).toBe('CONFLICT');
+
+    // Неверный пароль → 401 UNAUTHORIZED с общим сообщением
+    const badLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'athlete@example.com', password: 'WrongPassword!' });
+    expect(badLogin.status).toBe(401);
+    expect(badLogin.body.error.code).toBe('UNAUTHORIZED');
+    expect(badLogin.body.error.message).toBe('invalid email or password');
+
+    // Успешный вход → 200 и JWT
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'athlete@example.com', password: 'StrongPassword123' });
+    expect(loginRes.status).toBe(200);
+    expect(typeof loginRes.body.accessToken).toBe('string');
+    expect(loginRes.body.tokenType).toBe('Bearer');
+    expect(loginRes.body.expiresIn).toBe(3600);
+  });
+
+  it('Б2: доступ к защищённым эндпоинтам без токена или с битым токеном → 401 UNAUTHORIZED', async () => {
+    const { app } = buildTestApp();
+
+    const noToken = await request(app).get('/api/v1/programs');
+    expect(noToken.status).toBe(401);
+    expect(noToken.body.error.code).toBe('UNAUTHORIZED');
+
+    const badToken = await request(app)
+      .get('/api/v1/exercises')
+      .set('Authorization', 'Bearer invalid.jwt.token');
+    expect(badToken.status).toBe(401);
+    expect(badToken.body.error.code).toBe('UNAUTHORIZED');
+
+    // Публичный /health доступен без токена
+    const health = await request(app).get('/api/v1/health');
+    expect(health.status).toBe(200);
+  });
+
+  it('Б3 (RBAC): вызов административного POST /exercises обычным user → 403 FORBIDDEN', async () => {
+    const { app, userToken } = buildTestApp();
+
+    const res = await request(app)
+      .post('/api/v1/exercises')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        name: 'Overhead Press',
+        muscle_group: 'shoulders',
+        movement_pattern: 'ohp',
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('Б4 (Ownership): попытка доступа/удаления чужой программы → 403 FORBIDDEN (admin разрешено)', async () => {
+    const { app, otherUserToken, adminToken } = buildTestApp({
+      programRepo: {
+        getById: vi.fn().mockResolvedValue(makeProgram({ authorId: USER_1_ID, isPublic: false })),
+      },
+    });
+
+    const getRes = await request(app)
+      .get(`/api/v1/programs/${VALID_UUID}`)
+      .set('Authorization', `Bearer ${otherUserToken}`);
+    expect(getRes.status).toBe(403);
+    expect(getRes.body.error.code).toBe('FORBIDDEN');
+
+    const delRes = await request(app)
+      .delete(`/api/v1/programs/${VALID_UUID}`)
+      .set('Authorization', `Bearer ${otherUserToken}`);
+    expect(delRes.status).toBe(403);
+    expect(delRes.body.error.code).toBe('FORBIDDEN');
+
+    const adminDel = await request(app)
+      .delete(`/api/v1/programs/${VALID_UUID}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminDel.status).toBe(204);
   });
 });

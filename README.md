@@ -196,6 +196,39 @@ npm run test:integration
 
 ---
 
+## ЛР 9: Аутентификация и авторизация JWT
+
+Реализована stateless-аутентификация на базе **JWT (HS256)**, хэширование паролей с помощью **bcrypt** (`bcryptjs`), ролевая модель доступа (**RBAC**) и проверка владения ресурсом (**Ownership**).
+
+### Роли и матрица доступа
+- **`user` (роль по умолчанию при регистрации):** чтение упражнений (`GET /api/v1/exercises*`), создание программ (`POST /api/v1/programs`), просмотр публичных и собственных программ, изменение/удаление/публикация **только своих** программ.
+- **`admin`:** полный доступ к управлению справочником упражнений (`POST/PUT/DELETE /api/v1/exercises*`) и любыми программами.
+- **Публичные эндпоинты (без токена):** `/api/v1/health`, `/health`, `/api/v1/auth/register`, `/api/v1/auth/login`. Остальные возвращают `401 UNAUTHORIZED`.
+
+### Переменные окружения JWT
+- `JWT_SECRET` — секретный ключ подписи JWT (обязателен, не хранится в исходном коде)
+- `JWT_TTL` — время жизни токена в секундах (по умолчанию `3600`)
+
+### Пример авторизованного запроса
+```bash
+# 1. Регистрация и вход
+curl -s -X POST http://localhost:8080/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"athlete@example.com","password":"StrongPassword123"}'
+
+TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"athlete@example.com","password":"StrongPassword123"}' | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).accessToken))")
+
+# 2. Защищённый запрос с Bearer-токеном
+curl -i -X POST http://localhost:8080/api/v1/programs \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"My GZCLP","duration_weeks":12,"days_per_week":4}'
+```
+
+---
+
 ## 🧪 Проверка компиляции TypeScript
 
 Для проверки строгой статической типизации без запуска:

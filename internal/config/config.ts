@@ -21,24 +21,30 @@ export interface AppConfig {
   version: string;
   db: DatabaseConfig;
   jwtSecret: string;
+  jwtTtlSeconds: number;
 }
 
 /**
  * Загрузка и валидация конфигурации приложения из переменных окружения.
- * Соответствует требованиям ЛР5: модуль конфигурации считывает переменные DB_*
- * и формирует строку подключения без утечки пароля в логи.
+ * Соответствует требованиям ЛР5 и ЛР9 (А1): секретный ключ JWT считывается
+ * только из переменных окружения и не хранится в исходном коде.
  */
 export function loadConfig(): AppConfig {
   const port = parseInt(process.env.HTTP_PORT || process.env.PORT || '8080', 10);
   const dbPort = parseInt(process.env.DB_PORT || '5432', 10);
   const dbMaxConns = parseInt(process.env.DB_MAX_CONNS || '10', 10);
+  const jwtTtlSeconds = parseInt(process.env.JWT_TTL || '3600', 10);
+
+  const jwtSecret = process.env.JWT_SECRET?.trim() ?? '';
+  if (!jwtSecret) {
+    throw new Error('JWT_SECRET environment variable is required');
+  }
 
   const dbUser = process.env.DB_USER || 'app_user';
   const dbPassword = process.env.DB_PASSWORD || '';
   const dbHost = process.env.DB_HOST || 'localhost';
   const dbName = process.env.DB_NAME || 'strength_planner_db';
 
-  // Строка подключения с корректным URL-кодированием спецсимволов пароля
   const encodedPassword = encodeURIComponent(dbPassword);
   const connectionString = `postgresql://${dbUser}:${encodedPassword}@${dbHost}:${dbPort}/${dbName}?sslmode=disable`;
 
@@ -56,6 +62,7 @@ export function loadConfig(): AppConfig {
       maxConns: isNaN(dbMaxConns) ? 10 : dbMaxConns,
       connectionString,
     },
-    jwtSecret: process.env.JWT_SECRET || 'dev_secret_key',
+    jwtSecret,
+    jwtTtlSeconds: isNaN(jwtTtlSeconds) || jwtTtlSeconds <= 0 ? 3600 : jwtTtlSeconds,
   };
 }

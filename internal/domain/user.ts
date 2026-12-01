@@ -7,7 +7,7 @@ export interface User {
   /** Хеш пароля. Никогда не сериализуется в JSON-ответ (json:"-" в Go) */
   passwordHash: string;
   name: string;
-  role: 'athlete' | 'coach' | 'admin';
+  role: 'user' | 'athlete' | 'coach' | 'admin';
   bodweightKg?: number;
   experience: 'beginner' | 'intermediate' | 'advanced' | 'elite';
   createdAt: Date;

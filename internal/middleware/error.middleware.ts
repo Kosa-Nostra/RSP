@@ -6,6 +6,8 @@ import {
   ErrAlreadyExists,
   ErrConflict,
   ErrInvalidInput,
+  ErrUnauthorized,
+  ErrForbidden,
   AppError,
 } from '../domain/errors.js';
 import type { ErrorDetailDTO, ErrorResponseDTO } from '../dto/common.dto.js';
@@ -71,6 +73,8 @@ function isMalformedBodyZodError(zodError: ZodError, target: ValidationTarget): 
  *  VALIDATION_ERROR → 400 (нарушены правила валидации DTO или параметров пути/запроса)
  *  MALFORMED_JSON   → 400 (синтаксическая ошибка JSON, неверный тип значения, неизвестное поле)
  *  INVALID_INPUT    → 400 (нарушено бизнес-правило в сервисном слое)
+ *  UNAUTHORIZED     → 401 (ошибка аутентификации: неверный логин/пароль или токен)
+ *  FORBIDDEN        → 403 (недостаточно прав или попытка доступа к чужому ресурсу)
  *  NOT_FOUND        → 404 (ресурс не найден или неизвестный путь)
  *  CONFLICT         → 409 (конфликт состояния или дубликат)
  *  INTERNAL_ERROR   → 500 (любая непредвиденная ошибка; клиенту — только общее сообщение)
@@ -122,7 +126,21 @@ export function centralErrorHandler(
     return;
   }
 
-  // --- 3. Ошибки предметной области ---
+  // --- 3. Ошибки предметной области и безопасности ---
+  if (err instanceof ErrUnauthorized) {
+    res.status(401).json(
+      makeErrorResponse('UNAUTHORIZED', err.message, requestId),
+    );
+    return;
+  }
+
+  if (err instanceof ErrForbidden) {
+    res.status(403).json(
+      makeErrorResponse('FORBIDDEN', err.message, requestId),
+    );
+    return;
+  }
+
   if (err instanceof ErrNotFound) {
     res.status(404).json(
       makeErrorResponse('NOT_FOUND', err.message, requestId),

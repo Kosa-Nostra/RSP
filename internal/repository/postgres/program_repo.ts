@@ -44,7 +44,19 @@ export class ProgramRepository implements IProgramRepository {
     return mapRow(rows[0]);
   }
 
-  async list({ limit, offset }: ListOptions): Promise<Program[]> {
+  async list({ limit, offset, visibleToUserId }: ListOptions): Promise<Program[]> {
+    if (visibleToUserId) {
+      const sql = `
+        SELECT id, title, author_id, duration_weeks, days_per_week, progression_type, is_public, created_at
+        FROM programs
+        WHERE is_public = true OR author_id = $3
+        ORDER BY created_at DESC, id
+        LIMIT $1 OFFSET $2
+      `;
+      const { rows } = await this.pool.query(sql, [limit, offset, visibleToUserId]);
+      return rows.map(mapRow);
+    }
+
     const sql = `
       SELECT id, title, author_id, duration_weeks, days_per_week, progression_type, is_public, created_at
       FROM programs

@@ -2,13 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import type { IProgramService } from '../service/program.service.js';
 import type { Program } from '../domain/program.js';
 import type { ProgramResponseDTO } from '../dto/program.dto.js';
+import { getCurrentUser } from '../middleware/auth.middleware.js';
 
 /**
- * ProgramController — Transport / HTTP Layer (ЛР7 + ЛР8).
+ * ProgramController — Transport / HTTP Layer (ЛР7–ЛР9).
  *
- * ЛР8: Контроллер НЕ парсит и НЕ валидирует данные вручную.
- * Валидация выполнена middleware validate() до вызова контроллера.
- * Ошибки не обрабатываются вручную — через next(err) → centralErrorHandler.
+ * Извлекает actor (userId, role) из контекста запроса (после requireAuth)
+ * и передаёт в ProgramService для проверки владения ресурсом (Ownership).
  */
 export class ProgramController {
   constructor(private readonly service: IProgramService) {}
@@ -16,6 +16,7 @@ export class ProgramController {
   // POST /api/v1/programs
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const actor = getCurrentUser(res);
       const input = {
         title: req.body.title,
         authorId: req.body.author_id ?? null,
@@ -24,7 +25,7 @@ export class ProgramController {
         progressionType: req.body.progression_type as Program['progressionType'],
         isPublic: req.body.is_public,
       };
-      const program = await this.service.create(input);
+      const program = await this.service.create(input, actor);
       res.setHeader('Location', `/api/v1/programs/${program.id}`);
       res.status(201).json(toResponseDTO(program));
     } catch (err) {
@@ -35,7 +36,8 @@ export class ProgramController {
   // GET /api/v1/programs/:id
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const program = await this.service.getById(req.params['id'] as string);
+      const actor = getCurrentUser(res);
+      const program = await this.service.getById(req.params['id'] as string, actor);
       res.status(200).json(toResponseDTO(program));
     } catch (err) {
       next(err);
@@ -45,9 +47,10 @@ export class ProgramController {
   // GET /api/v1/programs?limit=N&offset=M
   list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const actor = getCurrentUser(res);
       const limit = req.query['limit'] as unknown as number;
       const offset = req.query['offset'] as unknown as number;
-      const programs = await this.service.list(limit, offset);
+      const programs = await this.service.list(limit, offset, actor);
       res.status(200).json(programs.map(toResponseDTO));
     } catch (err) {
       next(err);
@@ -57,6 +60,7 @@ export class ProgramController {
   // PUT /api/v1/programs/:id
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const actor = getCurrentUser(res);
       const input: Partial<{
         title: string;
         durationWeeks: number;
@@ -70,7 +74,7 @@ export class ProgramController {
       if (req.body.progression_type !== undefined) input.progressionType = req.body.progression_type;
       if (req.body.is_public !== undefined) input.isPublic = req.body.is_public;
 
-      const updated = await this.service.update(req.params['id'] as string, input);
+      const updated = await this.service.update(req.params['id'] as string, input, actor);
       res.status(200).json(toResponseDTO(updated));
     } catch (err) {
       next(err);
@@ -80,7 +84,8 @@ export class ProgramController {
   // DELETE /api/v1/programs/:id
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      await this.service.delete(req.params['id'] as string);
+      const actor = getCurrentUser(res);
+      await this.service.delete(req.params['id'] as string, actor);
       res.status(204).send();
     } catch (err) {
       next(err);
@@ -90,7 +95,8 @@ export class ProgramController {
   // POST /api/v1/programs/:id/publish
   publish = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const program = await this.service.publish(req.params['id'] as string);
+      const actor = getCurrentUser(res);
+      const program = await this.service.publish(req.params['id'] as string, actor);
       res.status(200).json(toResponseDTO(program));
     } catch (err) {
       next(err);

@@ -54,7 +54,8 @@ export const CreateProgramSchema = z.object({
   .strict() // B4: запрет неизвестных полей
   .refine(
     // B2: Проверка связи двух полей: публичная программа обязана иметь author_id
-    (data) => !(data.is_public === true && data.author_id == null),
+    // (в ЛР9 если author_id не передан, он подставляется из JWT-токена; явный null запрещён)
+    (data) => !(data.is_public === true && data.author_id === null),
     {
       message: 'A public program must have an author_id specified',
       path: ['author_id'],

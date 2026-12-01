@@ -29,7 +29,75 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   # ===========================================================================
-  # Exercises (Упражнения) — первая сущность, полный CRUD (ЛР7 + ЛР8)
+  # Auth (Аутентификация и регистрация) — ЛР9
+  # ===========================================================================
+  /api/v1/auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Регистрация нового пользователя
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              email: "athlete@example.com"
+              password: "StrongPassword123"
+              name: "Alex"
+      responses:
+        '201':
+          description: Пользователь зарегистрирован (без password и password_hash)
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Вход в систему и получение JWT-токена
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: "athlete@example.com"
+              password: "StrongPassword123"
+      responses:
+        '200':
+          description: Успешная аутентификация
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ===========================================================================
+  # Exercises (Упражнения) — первая сущность, полный CRUD (ЛР7–ЛР9)
   # ===========================================================================
   /api/v1/exercises:
     get:
@@ -37,6 +105,8 @@ paths:
         - Exercises
       summary: Получить список упражнений
       operationId: listExercises
+      security:
+        - bearerAuth: []
       parameters:
         - name: limit
           in: query
@@ -65,13 +135,17 @@ paths:
                   $ref: '#/components/schemas/ExerciseResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalError'
     post:
       tags:
         - Exercises
-      summary: Создать новое упражнение
+      summary: Создать новое упражнение (только admin)
       operationId: createExercise
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -99,6 +173,10 @@ paths:
                 $ref: '#/components/schemas/ExerciseResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
         '500':
@@ -110,6 +188,8 @@ paths:
         - Exercises
       summary: Получить упражнение по ID
       operationId: getExerciseById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -129,6 +209,8 @@ paths:
                 $ref: '#/components/schemas/ExerciseResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -136,8 +218,10 @@ paths:
     put:
       tags:
         - Exercises
-      summary: Обновить упражнение
+      summary: Обновить упражнение (только admin)
       operationId: updateExercise
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -163,6 +247,10 @@ paths:
                 $ref: '#/components/schemas/ExerciseResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -172,8 +260,10 @@ paths:
     delete:
       tags:
         - Exercises
-      summary: Удалить упражнение
+      summary: Удалить упражнение (только admin)
       operationId: deleteExercise
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -189,6 +279,10 @@ paths:
               $ref: '#/components/headers/XRequestID'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -197,14 +291,16 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   # ===========================================================================
-  # Programs (Тренировочные программы) — вторая сущность (ЛР7 + ЛР8)
+  # Programs (Тренировочные программы) — вторая сущность (ЛР7–ЛР9)
   # ===========================================================================
   /api/v1/programs:
     get:
       tags:
         - Programs
-      summary: Получить список тренировочных программ
+      summary: Получить список тренировочных программ (свои и публичные, для admin — все)
       operationId: listPrograms
+      security:
+        - bearerAuth: []
       parameters:
         - name: limit
           in: query
@@ -233,6 +329,8 @@ paths:
                   $ref: '#/components/schemas/ProgramResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalError'
     post:
@@ -240,6 +338,8 @@ paths:
         - Programs
       summary: Создать новую тренировочную программу
       operationId: createProgram
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -268,6 +368,8 @@ paths:
                 $ref: '#/components/schemas/ProgramResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
         '500':
@@ -279,6 +381,8 @@ paths:
         - Programs
       summary: Получить тренировочную программу по ID
       operationId: getProgramById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -298,6 +402,10 @@ paths:
                 $ref: '#/components/schemas/ProgramResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -305,8 +413,10 @@ paths:
     put:
       tags:
         - Programs
-      summary: Изменить тренировочную программу
+      summary: Изменить тренировочную программу (владелец или admin)
       operationId: updateProgram
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -332,6 +442,10 @@ paths:
                 $ref: '#/components/schemas/ProgramResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -341,8 +455,10 @@ paths:
     delete:
       tags:
         - Programs
-      summary: Удалить тренировочную программу
+      summary: Удалить тренировочную программу (владелец или admin)
       operationId: deleteProgram
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -358,6 +474,10 @@ paths:
               $ref: '#/components/headers/XRequestID'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -369,11 +489,13 @@ paths:
     post:
       tags:
         - Programs
-      summary: Опубликовать тренировочную программу (операция изменения состояния)
+      summary: Опубликовать тренировочную программу (владелец или admin)
       description: |
         Переводит программу в публичный статус (is_public = true).
         Нельзя опубликовать уже опубликованную программу — 409 Conflict (BR-P3).
       operationId: publishProgram
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -393,6 +515,10 @@ paths:
                 $ref: '#/components/schemas/ProgramResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -401,6 +527,12 @@ paths:
           $ref: '#/components/responses/InternalError'
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   headers:
     XRequestID:
       description: Уникальный идентификатор запроса для трассировки и корреляции с журналом сервера
@@ -411,6 +543,24 @@ components:
   responses:
     BadRequest:
       description: Некорректные входные данные (VALIDATION_ERROR, MALFORMED_JSON или INVALID_INPUT)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Требуется аутентификация (UNAUTHORIZED)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Недостаточно прав или попытка доступа к чужому ресурсу (FORBIDDEN)
       headers:
         X-Request-ID:
           $ref: '#/components/headers/XRequestID'
@@ -447,6 +597,82 @@ components:
             $ref: '#/components/schemas/Error'
 
   schemas:
+    # Auth schemas (ЛР9)
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 1
+
+    UserResponse:
+      type: object
+      required:
+        - id
+        - email
+        - name
+        - role
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          type: string
+          enum: [user, athlete, coach, admin]
+        created_at:
+          type: string
+          format: date-time
+
+    AuthResponse:
+      type: object
+      required:
+        - accessToken
+        - tokenType
+        - expiresIn
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          example: "Bearer"
+        expiresIn:
+          type: integer
+          example: 3600
+
     # HealthResponse (ЛР5)
     HealthResponse:
       type: object
@@ -682,6 +908,8 @@ components:
                 - VALIDATION_ERROR
                 - MALFORMED_JSON
                 - INVALID_INPUT
+                - UNAUTHORIZED
+                - FORBIDDEN
                 - NOT_FOUND
                 - CONFLICT
                 - INTERNAL_ERROR

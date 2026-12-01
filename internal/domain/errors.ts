@@ -10,6 +10,8 @@
  *  ErrAlreadyExists → HTTP 409 Conflict
  *  ErrConflict      → HTTP 409 Conflict
  *  ErrInvalidInput  → HTTP 400 Bad Request
+ *  ErrUnauthorized  → HTTP 401 Unauthorized
+ *  ErrForbidden     → HTTP 403 Forbidden
  */
 
 export class AppError extends Error {
@@ -43,6 +45,18 @@ export class ErrConflict extends AppError {
 export class ErrInvalidInput extends AppError {
   constructor(message = 'Invalid input') {
     super(message, 'INVALID_INPUT');
+  }
+}
+
+export class ErrUnauthorized extends AppError {
+  constructor(message = 'Unauthorized') {
+    super(message, 'UNAUTHORIZED');
+  }
+}
+
+export class ErrForbidden extends AppError {
+  constructor(message = 'Forbidden') {
+    super(message, 'FORBIDDEN');
   }
 }
 

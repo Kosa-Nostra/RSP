@@ -1,23 +1,24 @@
 import type { IProgramRepository, ListOptions } from '../repository/repository.js';
 import type { Program, CreateProgramInput } from '../domain/program.js';
-import { ErrInvalidInput, ErrConflict, ErrNotFound } from '../domain/errors.js';
+import type { AuthUserClaims } from './auth.service.js';
+import { ErrInvalidInput, ErrConflict, ErrNotFound, ErrForbidden } from '../domain/errors.js';
 
 /**
  * Интерфейс сервиса тренировочных программ.
  * Сервис не знает об HTTP: нет Request/Response, нет статус-кодов.
  */
 export interface IProgramService {
-  create(input: CreateProgramInput): Promise<Program>;
-  getById(id: string): Promise<Program>;
-  list(limit: number, offset: number): Promise<Program[]>;
-  update(id: string, input: Partial<CreateProgramInput>): Promise<Program>;
-  delete(id: string): Promise<void>;
+  create(input: CreateProgramInput, actor: AuthUserClaims): Promise<Program>;
+  getById(id: string, actor: AuthUserClaims): Promise<Program>;
+  list(limit: number, offset: number, actor: AuthUserClaims): Promise<Program[]>;
+  update(id: string, input: Partial<CreateProgramInput>, actor: AuthUserClaims): Promise<Program>;
+  delete(id: string, actor: AuthUserClaims): Promise<void>;
   /** Операция изменения состояния: публикация программы */
-  publish(id: string): Promise<Program>;
+  publish(id: string, actor: AuthUserClaims): Promise<Program>;
 }
 
 /**
- * ProgramService — сервис второй сущности с бизнес-правилами (ЛР7 + ЛР8).
+ * ProgramService — сервис второй сущности с бизнес-правилами и контролем владения (ЛР7–ЛР9).
  *
  * Бизнес-правила:
  *  BR-P1 (инвариант): duration_weeks должен быть от 1 до 52.
@@ -27,8 +28,10 @@ export interface IProgramService {
  *  BR-P4 (состояние системы): Нельзя удалить уже опубликованную
  *         программу — ErrConflict (409).
  *  BR-P5 (предметное правило): Линейная прогрессия (linear) применима
- *         только для циклов до 16 недель — для более длительных программ
- *         необходима блочная/волнообразная/сопряжённая периодизация — ErrInvalidInput (400).
+ *         только для циклов до 16 недель — ErrInvalidInput (400).
+ *  BR-P6 (владение ресурсом, ЛР9 А7): Изменять, удалять и публиковать программу
+ *         может только её владелец (authorId === actor.userId) или admin — иначе ErrForbidden (403).
+ *         Приватную программу другого пользователя нельзя просматривать — ErrForbidden (403).
  */
 export class ProgramService implements IProgramService {
   private static readonly VALID_PROGRESSION_TYPES: ReadonlySet<string> = new Set([
@@ -38,15 +41,26 @@ export class ProgramService implements IProgramService {
 
   constructor(private readonly repo: IProgramRepository) {}
 
-  async create(input: CreateProgramInput): Promise<Program> {
-    // BR-P1: Длительность от 1 до 52 недель
+  private assertCanRead(program: Program, actor: AuthUserClaims): void {
+    if (actor.role === 'admin') return;
+    if (program.isPublic) return;
+    if (program.authorId === actor.userId) return;
+    throw new ErrForbidden("access denied to another user's program");
+  }
+
+  private assertCanModify(program: Program, actor: AuthUserClaims): void {
+    if (actor.role === 'admin') return;
+    if (program.authorId === actor.userId) return;
+    throw new ErrForbidden("access denied to another user's program");
+  }
+
+  async create(input: CreateProgramInput, actor: AuthUserClaims): Promise<Program> {
     if (!input.durationWeeks || input.durationWeeks < 1 || input.durationWeeks > 52) {
       throw new ErrInvalidInput(
         `duration_weeks must be between 1 and 52, got ${input.durationWeeks}`,
       );
     }
 
-    // BR-P2: Дней в неделю от 1 до 7
     if (!input.daysPerWeek || input.daysPerWeek < 1 || input.daysPerWeek > 7) {
       throw new ErrInvalidInput(
         `days_per_week must be between 1 and 7, got ${input.daysPerWeek}`,
@@ -61,7 +75,6 @@ export class ProgramService implements IProgramService {
       );
     }
 
-    // BR-P5: Линейная прогрессия ограничена 16 неделями
     if (progressionType === 'linear' && input.durationWeeks > ProgramService.MAX_LINEAR_WEEKS) {
       throw new ErrInvalidInput(
         `Linear progression programs cannot exceed ${ProgramService.MAX_LINEAR_WEEKS} weeks; ` +
@@ -69,27 +82,40 @@ export class ProgramService implements IProgramService {
       );
     }
 
+    // Обычный пользователь всегда создаёт программу от своего имени
+    const authorId = actor.role === 'admin'
+      ? (input.authorId ?? actor.userId)
+      : actor.userId;
+
     return this.repo.create({
       ...input,
+      authorId,
       progressionType,
       isPublic: input.isPublic ?? false,
     });
   }
 
-  async getById(id: string): Promise<Program> {
+  async getById(id: string, actor: AuthUserClaims): Promise<Program> {
     if (!id || id.trim().length === 0) {
       throw new ErrInvalidInput('Program id cannot be empty');
     }
-    return this.repo.getById(id);
+    const program = await this.repo.getById(id);
+    this.assertCanRead(program, actor);
+    return program;
   }
 
-  async list(limit: number, offset: number): Promise<Program[]> {
+  async list(limit: number, offset: number, actor: AuthUserClaims): Promise<Program[]> {
     const safeLimit = Math.min(Math.max(limit || 20, 1), 100);
     const safeOffset = Math.max(offset || 0, 0);
-    return this.repo.list({ limit: safeLimit, offset: safeOffset } as ListOptions);
+    const options: ListOptions = {
+      limit: safeLimit,
+      offset: safeOffset,
+      ...(actor.role !== 'admin' ? { visibleToUserId: actor.userId } : {}),
+    };
+    return this.repo.list(options);
   }
 
-  async update(id: string, input: Partial<CreateProgramInput>): Promise<Program> {
+  async update(id: string, input: Partial<CreateProgramInput>, actor: AuthUserClaims): Promise<Program> {
     if (!id) throw new ErrInvalidInput('Program id cannot be empty');
 
     if (input.durationWeeks !== undefined) {
@@ -109,10 +135,11 @@ export class ProgramService implements IProgramService {
     }
 
     const current = await this.repo.getById(id);
+    this.assertCanModify(current, actor);
+
     const nextProgression = input.progressionType ?? current.progressionType;
     const nextDuration = input.durationWeeks ?? current.durationWeeks;
 
-    // BR-P5: Линейная прогрессия ограничена 16 неделями
     if (nextProgression === 'linear' && nextDuration > ProgramService.MAX_LINEAR_WEEKS) {
       throw new ErrInvalidInput(
         `Linear progression programs cannot exceed ${ProgramService.MAX_LINEAR_WEEKS} weeks; ` +
@@ -123,11 +150,12 @@ export class ProgramService implements IProgramService {
     return this.repo.update(id, input);
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(id: string, actor: AuthUserClaims): Promise<void> {
     if (!id) throw new ErrNotFound('Program');
 
-    // BR-P4: Нельзя удалить уже опубликованную программу
     const program = await this.repo.getById(id);
+    this.assertCanModify(program, actor);
+
     if (program.isPublic) {
       throw new ErrConflict(
         `Cannot delete a published program (id=${id}). Unpublish it first.`,
@@ -137,18 +165,12 @@ export class ProgramService implements IProgramService {
     return this.repo.delete(id);
   }
 
-  /**
-   * publish — операция изменения состояния (ЛР7, T2):
-   * переводит программу в публичный статус (is_public = true).
-   *
-   * BR-P3: Если программа уже опубликована — конфликт (409).
-   */
-  async publish(id: string): Promise<Program> {
+  async publish(id: string, actor: AuthUserClaims): Promise<Program> {
     if (!id) throw new ErrInvalidInput('Program id cannot be empty');
 
     const program = await this.repo.getById(id);
+    this.assertCanModify(program, actor);
 
-    // BR-P3: Уже опубликована → конфликт
     if (program.isPublic) {
       throw new ErrConflict(`Program (id=${id}) is already published`);
     }
